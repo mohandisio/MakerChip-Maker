@@ -1,0 +1,40 @@
+{# General tab. This task: chip name (display only) + palette editor (per-slot color input,
+   posts to /palette on change). Heights / border / save / export are disabled placeholders
+   for later tasks. #}
+<article class="tab-general">
+  <header>General</header>
+
+  <label>Chip name
+    <input type="text" value="{{ doc.name }}" disabled />
+  </label>
+
+  <fieldset>
+    <legend>Filament palette</legend>
+    <div class="palette-editor">
+      {% for hex in doc.palette %}
+      <label class="palette-slot">
+        <span>{{ loop.index0 }}</span>
+        <input type="color" value="{{ hex }}" name="slot_{{ loop.index0 }}"
+               hx-post="/chip/{{ chip_id }}/palette" hx-trigger="change"
+               hx-target="#sidebar-content" />
+      </label>
+      {% endfor %}
+    </div>
+    <small>Add/remove slots lands in a later task.</small>
+  </fieldset>
+
+  <fieldset disabled>
+    <legend>Border</legend>
+    <small>Border color + thickness: later task.</small>
+  </fieldset>
+
+  <fieldset disabled>
+    <legend>Height distribution</legend>
+    <small>A / B / Middle sliders: later task.</small>
+  </fieldset>
+
+  <fieldset disabled>
+    <legend>Save / Export</legend>
+    <small>Gallery + .3mf export: later task.</small>
+  </fieldset>
+</article>

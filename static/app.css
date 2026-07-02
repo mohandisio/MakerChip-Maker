@@ -1,0 +1,147 @@
+/* app.css — minimal layout on top of PicoCSS defaults. Grid: fixed sidebar + fluid canvas.
+   Segmented button rows, swatch buttons, inline error/warning marks. Target <120 lines. */
+
+.topbar {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+}
+.topbar .chip-name {
+  color: var(--pico-muted-color);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 1rem;
+  align-items: start;
+  padding: 1rem;
+}
+
+#sidebar {
+  min-width: 0;
+}
+
+main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* segmented button rows (tabs, side toggle, type selector) */
+.segmented {
+  display: flex;
+  gap: 0;
+  margin-bottom: 0.75rem;
+}
+.segmented button {
+  flex: 1;
+  margin: 0;
+  border-radius: 0;
+  background: var(--pico-secondary-background);
+  border: 1px solid var(--pico-muted-border-color);
+  color: var(--pico-color);
+  padding: 0.4rem 0.5rem;
+}
+.segmented button:first-child {
+  border-top-left-radius: var(--pico-border-radius);
+  border-bottom-left-radius: var(--pico-border-radius);
+}
+.segmented button:last-child {
+  border-top-right-radius: var(--pico-border-radius);
+  border-bottom-right-radius: var(--pico-border-radius);
+}
+.segmented button.active {
+  background: var(--pico-primary-background);
+  color: var(--pico-primary-inverse);
+}
+
+/* canvas */
+#canvas-wrap {
+  width: 100%;
+  max-width: 520px;
+}
+#canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  background: var(--pico-card-background-color);
+  border-radius: 50%;
+}
+.disc-outline {
+  fill: none;
+  stroke: var(--pico-muted-border-color);
+  stroke-width: 0.3;
+}
+
+/* region list + swatches */
+.region-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.region-name {
+  width: 3rem;
+  font-family: var(--pico-font-family-monospace);
+}
+.swatches {
+  display: flex;
+  gap: 0.25rem;
+}
+.swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.swatch.selected {
+  outline: 2px solid var(--pico-primary);
+  outline-offset: 1px;
+}
+
+/* palette editor */
+.palette-editor {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.palette-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.75rem;
+}
+.palette-slot input[type="color"] {
+  width: 40px;
+  height: 32px;
+  padding: 0;
+}
+
+/* inline errors + warnings */
+mark.error {
+  display: block;
+  background: var(--pico-del-color, #f8d7da);
+  color: #611;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--pico-border-radius);
+  margin: 0.5rem 0;
+}
+mark.warnings {
+  display: block;
+  background: var(--pico-mark-background-color);
+  padding: 0.25rem 0.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.8rem;
+}
+mark.warnings span {
+  display: block;
+}

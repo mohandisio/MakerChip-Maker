@@ -1,0 +1,25 @@
+{# Canvas partial. When `oob` is true it wraps in a div with hx-swap-oob so any route can
+   OOB-swap the canvas after a mutation. viewBox in mm; y flipped via a scale(1,-1) group.
+   Content regions live inside #content (the client-side transform group). #}
+{% if oob %}<div id="canvas-wrap" hx-swap-oob="true">{% else %}<div id="canvas-wrap">{% endif %}
+  {% if warnings %}
+  <mark class="warnings">
+    {% for w in warnings %}<span>{{ w }}</span>{% endfor %}
+  </mark>
+  {% endif %}
+  <svg id="canvas" viewBox="{{ ctx.view_box }}" data-face="{{ ctx.face }}"
+       xmlns="http://www.w3.org/2000/svg">
+    <g transform="scale(1,-1)">
+      <circle cx="0" cy="0" r="20" class="disc-outline" />
+      {% for r in ctx.regions if not r.in_content_group %}
+      <path fill-rule="evenodd" d="{{ r.d }}" fill="{{ r.fill }}" data-region="{{ r.name }}" />
+      {% endfor %}
+      <g id="content"
+         transform="translate({{ ctx.transform.x }},{{ -ctx.transform.y }}) scale({{ ctx.transform.scale }})">
+        {% for r in ctx.regions if r.in_content_group %}
+        <path fill-rule="evenodd" d="{{ r.d }}" fill="{{ r.fill }}" data-region="{{ r.name }}" />
+        {% endfor %}
+      </g>
+    </g>
+  </svg>
+</div>

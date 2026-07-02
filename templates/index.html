@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="topbar">
+  <strong>Makerchip Generator</strong>
+  <span class="chip-name">{{ doc.name }}</span>
+</header>
+
+<div class="layout">
+  <aside id="sidebar">
+    <div class="segmented tabs">
+      <button hx-get="/chip/{{ chip_id }}/tab/general" hx-target="#sidebar-content"
+              class="{{ 'active' if active_tab == 'general' }}">General</button>
+      <button hx-get="/chip/{{ chip_id }}/tab/a" hx-target="#sidebar-content"
+              class="{{ 'active' if active_tab == 'a' }}">Side A</button>
+      <button hx-get="/chip/{{ chip_id }}/tab/b" hx-target="#sidebar-content"
+              class="{{ 'active' if active_tab == 'b' }}">Side B</button>
+    </div>
+    <div id="sidebar-content">
+      {% include "partials/tab_general.html" %}
+    </div>
+  </aside>
+
+  <main>
+    <div class="segmented side-toggle">
+      <button hx-get="/chip/{{ chip_id }}/tab/a" hx-target="#sidebar-content"
+              class="{{ 'active' if ctx.face == 'a' }}">Side A</button>
+      <button hx-get="/chip/{{ chip_id }}/tab/b" hx-target="#sidebar-content"
+              class="{{ 'active' if ctx.face == 'b' }}">Side B</button>
+    </div>
+    {% include "partials/canvas.html" %}
+  </main>
+</div>
+{% endblock %}

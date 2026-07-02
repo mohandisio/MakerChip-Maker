@@ -1,0 +1,23 @@
+{# One row per assignable region in this face's colors dict; each row shows a swatch button
+   per palette slot. Clicking a swatch posts color_<region>=<slot> to /colors (fill-only
+   recolor). The currently-assigned slot is outlined. #}
+{% set face = doc.faces[f] %}
+{% if face.colors %}
+<section class="region-list">
+  {% for region, current in face.colors.items() %}
+  <div class="region-row" data-region-row="{{ region }}">
+    <span class="region-name">{{ region }}</span>
+    <div class="swatches">
+      {% for hex in doc.palette %}
+      <button class="swatch {{ 'selected' if loop.index0 == current }}"
+              style="background-color: {{ hex }}"
+              title="slot {{ loop.index0 }}"
+              hx-post="/chip/{{ chip_id }}/face/{{ f }}/colors"
+              hx-vals='{"color_{{ region }}": "{{ loop.index0 }}"}'
+              hx-target="closest .region-list" hx-swap="outerHTML"></button>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}

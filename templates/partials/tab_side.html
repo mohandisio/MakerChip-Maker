@@ -1,0 +1,43 @@
+{# Side A/B tab, parametrized by `f`. Input-type selector + per-type controls. Only QR is
+   wired up this task; Text/Logo are disabled placeholders (next tasks). `error` renders as
+   an inline <mark> per the error contract. #}
+{% set face = doc.faces[f] %}
+<article class="tab-side">
+  <header>Side {{ f | upper }}</header>
+
+  {% if error %}<mark class="error">{{ error }}</mark>{% endif %}
+
+  <div class="segmented type-selector">
+    {% for t, label in [("none", "None"), ("qr", "QR Code"), ("text", "Text"), ("logo", "Logo")] %}
+    <button hx-post="/chip/{{ chip_id }}/face/{{ f }}/type" hx-vals='{"type": "{{ t }}"}'
+            hx-target="#sidebar-content" class="{{ 'active' if face.type == t }}">{{ label }}</button>
+    {% endfor %}
+  </div>
+
+  {% if face.type == "qr" %}
+  <fieldset>
+    <label>URL / string
+      <input type="text" name="url" value="{{ face.content.url or '' }}"
+             hx-post="/chip/{{ chip_id }}/face/{{ f }}/content"
+             hx-target="#sidebar-content" hx-trigger="keyup changed delay:400ms" />
+    </label>
+    <button hx-post="/chip/{{ chip_id }}/face/{{ f }}/content"
+            hx-include="closest fieldset" hx-target="#sidebar-content">Apply</button>
+  </fieldset>
+  {% include "partials/region_list.html" %}
+
+  {% elif face.type == "text" %}
+  <fieldset disabled>
+    <label>Text <input type="text" placeholder="next task" /></label>
+  </fieldset>
+
+  {% elif face.type == "logo" %}
+  <fieldset disabled>
+    <label>Upload <input type="file" /></label>
+    <small>Logo upload lands in a later task.</small>
+  </fieldset>
+
+  {% else %}
+  <p><small>Pick an input type to start designing this side.</small></p>
+  {% endif %}
+</article>
