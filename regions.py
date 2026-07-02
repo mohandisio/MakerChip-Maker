@@ -125,12 +125,9 @@ def _compute(doc, face, store):
 
     # transform + clip each content region; keep local (untransformed) for the SVG
     content = []
-    union_all = None
     for name, local in raw:
         baked = _polys_only(_apply_transform(local, transform).intersection(content_area))
         content.append((name, baked, local))
-        if not baked.is_empty:
-            union_all = baked if union_all is None else union_all.union(baked)
 
     # validate content regions only (bg/border are constructed sound)
     cleaned, warns = validate.check_regions([(n, g) for n, g, _l in content])
