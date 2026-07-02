@@ -1,13 +1,22 @@
 """
-inputs.py — the three input types, each collapsing to colored 2D regions for chip.bake().
+inputs.py — the three input types, each collapsing to palette-agnostic 2D regions.
 
-Every input returns:  (colored, background)
-  colored    : list of (name, rgb, shapely_geom)   -- foreground color regions (ink layer)
-  background : (name, rgb)                          -- fills disc minus foreground
+Palette-decoupled (Stage 4): inputs return region NAMES + geometry only, never colors.
+Color comes from the doc palette at render/bake time (recolor never regenerates geometry).
+  qr_regions / text_regions -> [("fg", geom)]   (bg is implicit: disc minus fg, in regions.py)
+  image_regions             -> ([("img0", g0), ...], {"img0": (r,g,b), ...})
+                               the rgb dict is a *suggested* initial assignment only.
+
+`data` for image_regions accepts a path OR raw bytes (web uploads aren't paths).
 
 Shared: assemble() resolves holes (glyph counters, image holes) via the even-odd rule
 (symmetric_difference of nested rings) — no winding/hierarchy bookkeeping needed.
+
+Errors raise InputError (never SystemExit) so the web server survives bad user input.
 """
+
+import io
+import logging
 
 import numpy as np
 from shapely.affinity import scale, translate
@@ -16,7 +25,13 @@ from shapely.ops import unary_union
 
 import chip
 
+log = logging.getLogger(__name__)
+
 FIT_DIA = 30.0  # default content fit inside the 40mm disc (corners auto-clipped in bake)
+
+
+class InputError(Exception):
+    """Bad/degenerate user input. Route/CLI layer surfaces the message; server stays up."""
 
 
 # ---------- shared helpers ----------
@@ -57,7 +72,8 @@ def fit_to_disc(geom, margin=0.9):
 # ---------- QR ----------
 
 
-def qr_regions(url, fg="Black", bg="White", fit_dia=28.0):
+def qr_regions(url, fit_dia=28.0):
+    """URL/string -> [("fg", geom)]. Background is implicit (regions.py: disc minus fg)."""
     import segno
 
     qr = segno.make(url, error="m")
@@ -74,42 +90,57 @@ def qr_regions(url, fg="Black", bg="White", fit_dia=28.0):
                 y0 = half - (r + 1) * module
                 boxes.append(box(x0, y0, x0 + module, y0 + module).buffer(eps, join_style="mitre"))
     geom = unary_union(boxes)
-    print(
-        f"  QR v{qr.version} {n}x{n} module {module:.3f}mm -> "
-        f"{len(getattr(geom, 'geoms', [geom]))} polys"
+    log.info(
+        "QR v%s %dx%d module %.3fmm -> %d polys",
+        qr.version,
+        n,
+        n,
+        module,
+        len(getattr(geom, "geoms", [geom])),
     )
-    return [(fg, chip.COLORS[fg], geom)], (bg, chip.COLORS[bg])
+    return [("fg", geom)]
 
 
 # ---------- Text ----------
 
 
-def text_regions(text, family="DejaVu Sans", fg="Black", bg="White"):
+def text_regions(text, family="DejaVu Sans", size=10):
+    """Text -> [("fg", geom)] (glyph outlines, holes resolved). Fit to disc, centered."""
     from matplotlib.font_manager import FontProperties
     from matplotlib.textpath import TextPath
 
     if not text.strip():
-        raise SystemExit(f"text is blank/whitespace — nothing to render: {text!r}")
-    tp = TextPath((0, 0), text, size=10, prop=FontProperties(family=family))
+        raise InputError(f"text is blank/whitespace — nothing to render: {text!r}")
+    tp = TextPath((0, 0), text, size=size, prop=FontProperties(family=family))
     geom = assemble(tp.to_polygons(closed_only=True))
     if geom.is_empty:
-        raise SystemExit(f"text produced no glyph geometry: {text!r}")
+        raise InputError(f"text produced no glyph geometry: {text!r}")
     geom = fit_to_disc(geom, margin=0.85)
-    print(
-        f"  text {text!r} -> {len(getattr(geom, 'geoms', [geom]))} glyph polys, "
-        f"bounds {tuple(round(v, 1) for v in geom.bounds)}"
+    log.info(
+        "text %r -> %d glyph polys, bounds %s",
+        text,
+        len(getattr(geom, "geoms", [geom])),
+        tuple(round(v, 1) for v in geom.bounds),
     )
-    return [(fg, chip.COLORS[fg], geom)], (bg, chip.COLORS[bg])
+    return [("fg", geom)]
 
 
 # ---------- Image / logo ----------
 
 
-def image_regions(path, n_colors=4, background="White"):
+def image_regions(data, n_colors=4):
+    """Raster -> ([("img0", g0), ...], {"img0": (r,g,b), ...}).
+
+    `data` is a file path or raw bytes (web uploads). All regions are returned (the
+    brightest-as-background heuristic moved to the route/CLI layer); the rgb dict is a
+    suggested initial color assignment keyed by the same region names. One shared
+    center+fit transform keeps all regions coincident.
+    """
     from PIL import Image
     from skimage import measure
 
-    img = Image.open(path).convert("RGB")
+    src = io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data
+    img = Image.open(src).convert("RGB")
     q = img.quantize(colors=n_colors)
     pal = q.getpalette()
     arr = np.array(q)
@@ -130,19 +161,17 @@ def image_regions(path, n_colors=4, background="White"):
         raw.append((f"img{int(k)}", rgb, geom))
 
     if not raw:
-        raise SystemExit(f"no regions extracted from {path}")
+        raise InputError("no regions extracted from image")
 
     # one shared transform (center+fit) so regions stay coincident
     allbounds = unary_union([g for _, _, g in raw]).bounds
     cx, cy = (allbounds[0] + allbounds[2]) / 2, (allbounds[1] + allbounds[3]) / 2
     span = max(allbounds[2] - allbounds[0], allbounds[3] - allbounds[1])
     f = (2 * chip.R_DISC * 0.95) / span
-    out = []
+    pairs, suggestions = [], {}
     for name, rgb, g in raw:
         g = scale(translate(g, -cx, -cy), xfact=f, yfact=f, origin=(0, 0))
-        out.append((name, rgb, g))
-    print(f"  image {path} -> {len(out)} color regions (quantized to {n_colors}, {H}x{W}px)")
-    # brightest region becomes background so it fills the disc gaps; keep others as fg
-    bright = max(out, key=lambda r: sum(r[1]))
-    fg = [r for r in out if r is not bright]
-    return fg, (bright[0], bright[1])
+        pairs.append((name, g))
+        suggestions[name] = rgb
+    log.info("image -> %d color regions (quantized to %d, %dx%dpx)", len(pairs), n_colors, H, W)
+    return pairs, suggestions

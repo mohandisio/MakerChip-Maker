@@ -46,16 +46,18 @@ def feature_warnings(geom, nozzle=NOZZLE):
     return warns
 
 
-def check_regions(colored):
-    """Clean + warn a list of (name, rgb, geom). Returns cleaned list; prints warnings."""
-    out = []
-    for name, rgb, geom in colored:
+def check_regions(pairs):
+    """Clean + warn a list of (name, geom). Palette-agnostic (rgb lives in the doc now).
+
+    Returns (cleaned_pairs, warnings): warnings is a list of human-readable strings the
+    caller surfaces (UI inline / CLI print) — this module never prints."""
+    out, warnings = [], []
+    for name, geom in pairs:
         g, w = clean(geom)
         w += feature_warnings(g)
-        for msg in w:
-            print(f"  [validate:{name}] {msg}")
+        warnings += [f"[{name}] {msg}" for msg in w]
         if g.is_empty:
-            print(f"  [validate:{name}] SKIPPED (degenerate)")
+            warnings.append(f"[{name}] SKIPPED (degenerate)")
             continue
-        out.append((name, rgb, g))
-    return out
+        out.append((name, g))
+    return out, warnings

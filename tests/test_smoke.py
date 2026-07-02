@@ -16,7 +16,12 @@ import inputs
 
 def test_qr_end_to_end(tmp_path):
     out = str(tmp_path / "smoke.3mf")
-    colored, background = inputs.qr_regions("https://example.com/smoke")
+    # inputs is palette-agnostic now: qr -> [("fg", geom)]; map colors here (as the CLI does)
+    colored = [
+        (name, chip.COLORS["Black"], geom)
+        for name, geom in inputs.qr_regions("https://example.com/smoke")
+    ]
+    background = ("White", chip.COLORS["White"])
     parts = chip.bake(colored, background, ("Grey", chip.COLORS["Grey"]), out)
 
     # 3 parts: QR fg, field bg, base disc — all watertight (bake() raises otherwise)
@@ -27,5 +32,5 @@ def test_qr_end_to_end(tmp_path):
 def test_text_regions_reject_blank():
     import pytest
 
-    with pytest.raises(SystemExit):  # becomes InputError in Stage 4 (TECH_SPEC §3)
+    with pytest.raises(inputs.InputError):
         inputs.text_regions("   ")

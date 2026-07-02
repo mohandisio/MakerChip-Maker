@@ -1,0 +1,80 @@
+"""
+svgrender.py — shapely regions -> SVG path strings + canvas partial context (TECH_SPEC §6).
+
+`path_d` maps a Polygon/MultiPolygon to a single `d` for `fill-rule="evenodd"` (each ring —
+exterior + interiors — becomes an `M .. L .. Z` subpath; holes are free). We do NOT use
+shapely's `.svg()` helper (no control over ids/precision). Coords rounded to 3 decimals.
+
+`canvas_context` is a pure data builder for the Jinja canvas partial (template lands next
+task): content regions render from their LOCAL geom inside the client-side transform group;
+bg/border render from their (already-final) geom outside it. fill comes from the doc palette,
+so recolor = swap fill only.
+"""
+
+from shapely.geometry import MultiPolygon
+
+
+def _fmt(v):
+    # 3 decimals, no trailing-zero cruft (0.0 not 0.000; 1.123 not 1.1230)
+    return f"{round(v, 3):g}"
+
+
+def _ring_d(coords):
+    pts = list(coords)
+    if not pts:
+        return ""
+    head = f"M {_fmt(pts[0][0])},{_fmt(pts[0][1])}"
+    rest = " ".join(f"L {_fmt(x)},{_fmt(y)}" for x, y in pts[1:])
+    return f"{head} {rest} Z".strip()
+
+
+def path_d(geom):
+    """Polygon/MultiPolygon -> single SVG path `d` (one subpath per ring, evenodd holes)."""
+    if geom.is_empty:
+        return ""
+    polys = list(geom.geoms) if isinstance(geom, MultiPolygon) else [geom]
+    subpaths = []
+    for p in polys:
+        if p.is_empty:
+            continue
+        subpaths.append(_ring_d(p.exterior.coords))
+        for interior in p.interiors:
+            subpaths.append(_ring_d(interior.coords))
+    return " ".join(sp for sp in subpaths if sp)
+
+
+def canvas_context(doc, face, regions):
+    """Data for the canvas <svg> partial: view_box, ordered region dicts, transform, face.
+
+    Each region dict: {name, d, fill, in_content_group}. Content regions (in_content_group
+    True) build `d` from LOCAL geom (transform applied by the <g>); bg/border build from
+    their final geom. fill = doc palette color for the region's assigned slot (default 0).
+    """
+    palette = doc["palette"]
+    colors = doc["faces"][face]["colors"]
+    transform = doc["faces"][face]["transform"]
+
+    out = []
+    for r in regions:
+        in_group = r.name not in ("bg", "border")
+        geom = r.local if in_group else r.geom
+        slot = colors.get(r.name, 0)
+        out.append(
+            {
+                "name": r.name,
+                "d": path_d(geom),
+                "fill": palette[slot],
+                "in_content_group": in_group,
+            }
+        )
+
+    return {
+        "view_box": "-21 -21 42 42",
+        "regions": out,
+        "transform": {
+            "x": transform.get("x", 0.0),
+            "y": transform.get("y", 0.0),
+            "scale": transform.get("scale", 1.0),
+        },
+        "face": face,
+    }
