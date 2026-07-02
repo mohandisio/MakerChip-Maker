@@ -399,7 +399,7 @@ auto-repair + warn, don't hard-fail.
 - Artifacts: `chip.py`, `inputs.py`, `validate.py`, `stage3.py`, `stage3_output.3mf`,
   `test_logo.png`.
 
-### Stage 4 progress (2026-07-01) — Tasks 0-2 of 9 DONE
+### Stage 4 progress (2026-07-01) — Tasks 0-2 DONE, Task 3 implemented + mid-review
 Execution: subagent-driven per plan file (path above). Model floor for subagents:
 opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
 - **Task 0 DONE** (`5f4f6c2`): initial baseline commit of Stage 1-3 state. Spike artifacts
@@ -426,6 +426,19 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   boolean ops (crash path killed); cache returns list copies (aliasing footgun killed).
   51 tests green; CLI regression qr/text/image all PASS. (First Task-2 attempt died on a
   session limit with nothing committed — clean re-run succeeded.)
-- **Remaining**: Task 3 Flask skeleton+QR e2e, Task 4 canvas transform, Task 5 text+logo,
-  Task 6 general tab, Task 7 bake.py two-face export (Bambu slice gate), Task 8 save/gallery
-  + final review. Specs per task in the plan file; TECH_SPEC.md unchanged/authoritative.
+- **Task 3 IMPLEMENTED, REVIEW INCOMPLETE** (`371c19e`, 65 tests green): Flask skeleton +
+  QR face e2e. app.py factory + 6 routes (/, tab, type, content[qr-only], colors, palette),
+  full template set (base/index/tab_general/tab_side/canvas/region_list), app.css,
+  canvas.js STUB (real drag = Task 4), 14 test-client tests. Error contract: InputError →
+  same partial + `<mark>` + 422; never 500. **Review state at session end: spec-compliance
+  review was IN FLIGHT (opus subagent, includes live curl smoke); quality review NOT yet
+  run.** Next session: run/re-run spec review of `db81ea8..371c19e`, then quality review,
+  fix findings, then close Task 3. Implementer's own flagged concerns to hand reviewers:
+  (1) `create_app(":memory:")` can't serve live requests — Store reconnects per op
+  (pre-existing store.py trait; tests use tmp files; maybe document or fix in later task);
+  (2) `/palette` OOB canvas always re-renders face "a" — no active-face tracking yet,
+  revisit in Task 4 (transform/active-face).
+- **Remaining**: finish Task 3 reviews → Task 4 canvas transform (drag/scroll + numeric
+  mirror), Task 5 text+logo faces, Task 6 general tab (palette add/remove, border, heights),
+  Task 7 bake.py two-face export (Bambu slice gate), Task 8 save/gallery + final review.
+  Specs per task in the plan file; TECH_SPEC.md unchanged/authoritative.
