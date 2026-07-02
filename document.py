@@ -17,6 +17,8 @@ PALETTE_MIN, PALETTE_MAX = 4, 5
 
 FACE_MIN, FACE_MAX, MIDDLE_MIN, THICK = 0.4, 1.0, 0.6, 3.0
 
+XY_LIMIT, SCALE_MIN, SCALE_MAX = 25.0, 0.1, 3.0  # direct-manipulation transform bounds
+
 
 def _default_face():
     return {
@@ -100,6 +102,17 @@ def solve_heights(current, edited, value):
         v = min(v, THICK - MIDDLE_MIN - other)
         a, b = (v, other) if edited == "a" else (other, v)
     return {"a": round(a, 2), "b": round(b, 2)}
+
+
+def clamp_transform(x, y, scale):
+    """Clamp direct-manipulation transform numbers to schema bounds and round to 2dp.
+    Clamp, don't reject — drag/scroll sends whatever the pointer did. Returns the
+    faces.<f>.transform dict shape; bake (Task 7) reuses the same bounds."""
+    return {
+        "x": round(max(-XY_LIMIT, min(XY_LIMIT, x)), 2),
+        "y": round(max(-XY_LIMIT, min(XY_LIMIT, y)), 2),
+        "scale": round(max(SCALE_MIN, min(SCALE_MAX, scale)), 2),
+    }
 
 
 def add_slot(doc, color):

@@ -230,3 +230,16 @@ def test_geometry_key_differs_on_border_thickness():
     doc["border"]["thickness_mm"] = 2.0
     key2 = document.geometry_key(doc, "a")
     assert key1 != key2
+
+
+# --- clamp_transform ---
+
+
+def test_clamp_transform_passthrough():
+    assert document.clamp_transform(1.234, -2.345, 1.5) == {"x": 1.23, "y": -2.35, "scale": 1.5}
+
+
+def test_clamp_transform_clamps_bounds():
+    t = document.clamp_transform(999.0, -999.0, 99.0)
+    assert t == {"x": 25.0, "y": -25.0, "scale": 3.0}
+    assert document.clamp_transform(0.0, 0.0, 0.001)["scale"] == 0.1

@@ -230,11 +230,7 @@ def create_app(db_path="makerchips.db"):
             html = render_transform_inputs(chip_id, doc, f, error="invalid transform values")
             return html, 422
 
-        x = round(max(-25.0, min(25.0, x)), 2)
-        y = round(max(-25.0, min(25.0, y)), 2)
-        scale = round(max(0.1, min(3.0, scale)), 2)
-
-        doc["faces"][f]["transform"] = {"x": x, "y": y, "scale": scale}
+        doc["faces"][f]["transform"] = document.clamp_transform(x, y, scale)
         store.update_doc(chip_id, doc)
 
         html = render_transform_inputs(chip_id, doc, f)

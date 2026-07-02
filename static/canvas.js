@@ -83,6 +83,16 @@
     commit(svg, content);
   });
 
+  // gesture reinterpretation (touch scroll, window blur mid-drag): abandon, do NOT commit.
+  document.addEventListener("pointercancel", function (evt) {
+    if (!state.dragging) return;
+    state.dragging = false;
+    const content = document.getElementById("content");
+    if (content && content.hasPointerCapture && content.hasPointerCapture(evt.pointerId)) {
+      content.releasePointerCapture(evt.pointerId);
+    }
+  });
+
   document.addEventListener(
     "wheel",
     function (evt) {
@@ -115,6 +125,9 @@
         (evt.target.matches && evt.target.matches("svg#canvas") ? evt.target : null)
       : null;
     if (!svg) return;
+    // canvas replaced: a pending wheel commit closes over the PRE-swap nodes and dataset
+    // values — firing it now would silently persist stale numbers. Drop it.
+    clearTimeout(state.debounceTimer);
     const faceField = document.getElementById("palette-face");
     if (faceField) faceField.value = svg.dataset.face;
   });
