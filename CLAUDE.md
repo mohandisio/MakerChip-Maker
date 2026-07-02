@@ -399,7 +399,7 @@ auto-repair + warn, don't hard-fail.
 - Artifacts: `chip.py`, `inputs.py`, `validate.py`, `stage3.py`, `stage3_output.3mf`,
   `test_logo.png`.
 
-### Stage 4 progress (2026-07-01) — Tasks 0-1 of 9 DONE, Task 2 in flight
+### Stage 4 progress (2026-07-01) — Tasks 0-2 of 9 DONE
 Execution: subagent-driven per plan file (path above). Model floor for subagents:
 opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
 - **Task 0 DONE** (`5f4f6c2`): initial baseline commit of Stage 1-3 state. Spike artifacts
@@ -414,15 +414,18 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   33 new tests (35 total green). **Solver spec bug found+fixed**: middle's reachable floor is
   `max(0.6, 3.0 - 2*FACE_MAX) = 1.0`, not 0.6 — face-max clamp wins (physical constraint).
   Both reviews passed (spec: independent 20k fuzz, 0 violations; quality: APPROVED).
-- **Task 2 NOT DONE — subagent killed by session limit mid-TDD.** Scope: palette-agnostic
-  inputs.py refactor (InputError, logging, `[(name, geom)]` returns, bytes upload support),
-  validate returns warnings, stage3.py+smoke adaptation, new `regions.py` (face partition,
-  transform, border annulus, LRU cache on document.geometry_key) + `svgrender.py` (path_d
-  evenodd + canvas context). Leftover draft tests moved to
-  **`archive/task2-draft-test_regions.py`** (was breaking pytest collection while sitting
-  in tests/ — imports modules that don't exist yet). inputs/validate/stage3 untouched.
-  Next session: re-dispatch Task 2 from the plan file; reuse or rewrite the archived
-  draft tests. Suite green (35 tests), working tree clean.
+- **Task 2 DONE** (`4e4d87a` + review fixes `b474047` + `f174b57`): palette-agnostic
+  `inputs.py` (InputError, logging, `[(name, geom)]` returns, bytes/path input for image),
+  `validate.check_regions` returns `(cleaned, warnings)`, `stage3.py` owns color mapping
+  (brightest-suggestion=bg heuristic moved there), new **`regions.py`** (face partition;
+  `Region(name, geom, local)` two-view namedtuple — `geom`=transformed+clipped for bake,
+  `local`=untransformed for SVG inside client transform group, kills double-transform;
+  border annulus; OrderedDict LRU cap 32 on `document.geometry_key`, copy-on-return) +
+  **`svgrender.py`** (`path_d` evenodd 3-decimal, `canvas_context`). Both reviews passed.
+  Review-driven hardening: `_polys_only()` normalizes GeometryCollection from tangential
+  boolean ops (crash path killed); cache returns list copies (aliasing footgun killed).
+  51 tests green; CLI regression qr/text/image all PASS. (First Task-2 attempt died on a
+  session limit with nothing committed — clean re-run succeeded.)
 - **Remaining**: Task 3 Flask skeleton+QR e2e, Task 4 canvas transform, Task 5 text+logo,
   Task 6 general tab, Task 7 bake.py two-face export (Bambu slice gate), Task 8 save/gallery
   + final review. Specs per task in the plan file; TECH_SPEC.md unchanged/authoritative.
