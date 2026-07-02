@@ -5,12 +5,10 @@ geometry change, border/content-area math, and the no-double-transform invariant
 the preview (untransformed local geom) and bake (transformed+clipped geom).
 """
 
-import io
 import sys
 from pathlib import Path
 
 import pytest
-from PIL import Image
 from shapely.geometry import Point
 
 sys.path.insert(0, str(Path(__file__).parent.parent))  # project root, pre-package layout
@@ -26,18 +24,6 @@ def _doc(**over):
     d = document.new_doc()
     d.update(over)
     return d
-
-
-def _png_bytes(colors):
-    """Tiny PNG: top half color[0], bottom half color[1]."""
-    img = Image.new("RGB", (8, 8))
-    px = img.load()
-    for y in range(8):
-        for x in range(8):
-            px[x, y] = colors[0] if y < 4 else colors[1]
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
 
 
 # ---------- region names + cache ----------
@@ -178,9 +164,9 @@ def test_blank_text_propagates_input_error():
 # ---------- logo via Store ----------
 
 
-def test_logo_face_via_store_asset(tmp_path):
+def test_logo_face_via_store_asset(tmp_path, png_bytes):
     st = store.Store(str(tmp_path / "t.db"))
-    sha = st.put_asset(_png_bytes([(200, 0, 0), (0, 0, 200)]), "image/png")
+    sha = st.put_asset(png_bytes([(200, 0, 0), (0, 0, 200)]), "image/png")
 
     d = document.new_doc()
     d["faces"]["a"]["type"] = "logo"

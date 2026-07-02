@@ -150,6 +150,20 @@ def remove_slot(doc, index):
     return new, warnings
 
 
+def nearest_slot(rgb, palette):
+    """Palette index whose hex is closest to `rgb` (Euclidean, RGB space). Ties -> the
+    lower index (strict < keeps the first-seen minimum; palette is walked in order).
+    Used to seed initial logo-region color assignments from quantize suggestions."""
+    best_i, best_d = 0, None
+    for i, hexcolor in enumerate(palette):
+        hexcolor = hexcolor.lstrip("#")
+        pr, pg, pb = (int(hexcolor[j : j + 2], 16) for j in (0, 2, 4))
+        d = (rgb[0] - pr) ** 2 + (rgb[1] - pg) ** 2 + (rgb[2] - pb) ** 2
+        if best_d is None or d < best_d:
+            best_i, best_d = i, d
+    return best_i
+
+
 def geometry_key(doc, face):
     """sha256 over the geometry-affecting subset for `face`: type, content, transform,
     border thickness. Colors/palette/heights/name are excluded — recolor never

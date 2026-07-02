@@ -106,18 +106,6 @@ def create_app(db_path="makerchips.db"):
             "partials/transform_inputs.html", chip_id=chip_id, doc=doc, f=face, error=error
         )
 
-    def _nearest_slot(rgb, palette):
-        """Palette index whose hex is closest to `rgb` (Euclidean, RGB space). Ties -> the
-        lower index (min() keeps the first-seen minimum, and palette is walked in order)."""
-        best_i, best_d = 0, None
-        for i, hexcolor in enumerate(palette):
-            hexcolor = hexcolor.lstrip("#")
-            pr, pg, pb = (int(hexcolor[j : j + 2], 16) for j in (0, 2, 4))
-            d = (rgb[0] - pr) ** 2 + (rgb[1] - pg) ** 2 + (rgb[2] - pb) ** 2
-            if best_d is None or d < best_d:
-                best_i, best_d = i, d
-        return best_i
-
     # --- routes -------------------------------------------------------------------------
 
     @app.get("/")
@@ -215,6 +203,10 @@ def create_app(db_path="makerchips.db"):
                 return render_error_side(chip_id, doc, f, "invalid n_colors")
             n_colors = min(max(n_colors, 2), 5)
 
+            # Deliberate double image_regions cost per upload: this call (for the rgb
+            # suggestions) + the cache-miss recompute inside regions.face_regions during
+            # render_side. Accepted: single-user, small images; suggestions are color data
+            # and don't belong in the palette-agnostic regions/inputs seam or its cache key.
             try:
                 pairs, suggestions = inputs.image_regions(data, n_colors=n_colors)
             except InputError as e:
@@ -225,7 +217,7 @@ def create_app(db_path="makerchips.db"):
             colors = {}
             for name, _geom in pairs:
                 rgb = suggestions.get(name)
-                colors[name] = _nearest_slot(rgb, doc["palette"]) if rgb else 0
+                colors[name] = document.nearest_slot(rgb, doc["palette"]) if rgb else 0
             # "bg" has no suggested rgb (regions.py computes it as content-area minus
             # content) -- always default it to slot 1 (the default palette's white slot)
             # rather than trying to infer a "background-ish" color; keeps this simple and

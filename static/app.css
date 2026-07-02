@@ -145,3 +145,13 @@ mark.warnings {
 mark.warnings span {
   display: block;
 }
+
+/* logo upload thumbnail (tab_side logo mode) */
+.logo-thumb {
+  display: block;
+  max-width: 120px;
+  max-height: 120px;
+  margin: 0.5rem 0;
+  border: 1px solid var(--pico-muted-border-color, #ccc);
+  border-radius: var(--pico-border-radius);
+}

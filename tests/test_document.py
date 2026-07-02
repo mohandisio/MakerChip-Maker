@@ -243,3 +243,27 @@ def test_clamp_transform_clamps_bounds():
     t = document.clamp_transform(999.0, -999.0, 99.0)
     assert t == {"x": 25.0, "y": -25.0, "scale": 3.0}
     assert document.clamp_transform(0.0, 0.0, 0.001)["scale"] == 0.1
+
+
+# --- nearest_slot ---
+
+
+def test_nearest_slot_exact_match():
+    palette = document.DEFAULT_PALETTE  # ["#000000", "#FFFFFF", "#FFD700", "#808080"]
+    assert document.nearest_slot((0, 0, 0), palette) == 0
+    assert document.nearest_slot((255, 255, 255), palette) == 1
+    assert document.nearest_slot((255, 215, 0), palette) == 2
+    assert document.nearest_slot((128, 128, 128), palette) == 3
+
+
+def test_nearest_slot_tie_goes_to_lower_index():
+    # (0,255,0) is equidistant from pure red and pure blue -> first-seen (lower) wins
+    assert document.nearest_slot((0, 255, 0), ["#FF0000", "#0000FF"]) == 0
+    # duplicate palette entries: exact-distance tie -> lower index
+    assert document.nearest_slot((10, 10, 10), ["#000000", "#000000"]) == 0
+
+
+def test_nearest_slot_hand_checked_default_palette():
+    # (200,200,200) distances on the default palette: black 120000, white 9075,
+    # gold 43250, grey 15552 -> white (slot 1) wins
+    assert document.nearest_slot((200, 200, 200), document.DEFAULT_PALETTE) == 1
