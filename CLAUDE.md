@@ -235,10 +235,12 @@ shared `chip.bake()`; holes work (text counters, image holes); blank/degenerate 
 with clean messages. See Stage 3 result in Research Log. (Physical print of each = optional user
 gate, same pattern as Stages 1-2.)
 
-### Stage 4 — Web app
+### Stage 4 — Web app — IN PROGRESS (see Stage 4 progress in Research Log)
 Goal: Flask + HTMX + PicoCSS, two-face workflow, color-assignment UI, JSON/SQLite
-save-load, three.js preview.
+save-load, server-rendered SVG preview (three.js dropped for alpha — TECH_SPEC).
 Success: design both faces in browser, save, reload, export.
+Build order + task specs: `~/.claude/plans/given-our-current-tech-spec-md-tender-waffle.md`
+(9 tasks, subagent-per-task with spec+quality review between each).
 
 ### Stage 5 — Quality + UX tuning
 Goal: iterate the UX toward what the user actually wants (canvas feel, region-assignment
@@ -396,3 +398,30 @@ auto-repair + warn, don't hard-fail.
 - New deps: `matplotlib`, `scikit-image`, `pillow`, `fonttools`.
 - Artifacts: `chip.py`, `inputs.py`, `validate.py`, `stage3.py`, `stage3_output.3mf`,
   `test_logo.png`.
+
+### Stage 4 progress (2026-07-01) — Tasks 0-1 of 9 DONE, Task 2 in flight
+Execution: subagent-driven per plan file (path above). Model floor for subagents:
+opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
+- **Task 0 DONE** (`5f4f6c2`): initial baseline commit of Stage 1-3 state. Spike artifacts
+  (spike_3mf.py, stage2_qr.py, stage2 outputs, TASK-stage1 doc) moved to **gitignored
+  `archive/`** — on disk for reference, never committed (user decision). `.gitignore` covers
+  `*.3mf` (regenerable), `archive/`, `makerchips.db`, `.venv/`. Stale `COMMIT_MSG.txt` deleted.
+  **Gotcha killed**: `except ValueError, TypeError:` in inputs.py is VALID py3.14 (PEP 758
+  unparenthesized multi-except); ruff format prefers it. Was misdiagnosed as py2 SyntaxError.
+- **Task 1 DONE** (`e83a4a9` + polish `c834a1c`): `document.py` (new_doc/normalize/middle/
+  solve_heights/add_slot/remove_slot/geometry_key) + `store.py` (Store: chips+assets CRUD,
+  content-addressed sha256 assets, busy_timeout 3000 for threaded Flask dev server) +
+  33 new tests (35 total green). **Solver spec bug found+fixed**: middle's reachable floor is
+  `max(0.6, 3.0 - 2*FACE_MAX) = 1.0`, not 0.6 — face-max clamp wins (physical constraint).
+  Both reviews passed (spec: independent 20k fuzz, 0 violations; quality: APPROVED).
+- **Task 2 NOT DONE — subagent killed by session limit mid-TDD.** Scope: palette-agnostic
+  inputs.py refactor (InputError, logging, `[(name, geom)]` returns, bytes upload support),
+  validate returns warnings, stage3.py+smoke adaptation, new `regions.py` (face partition,
+  transform, border annulus, LRU cache on document.geometry_key) + `svgrender.py` (path_d
+  evenodd + canvas context). Leftover: **uncommitted draft `tests/test_regions.py`** (its
+  failing-tests-first step; inputs/validate/stage3 untouched). Next session: re-dispatch
+  Task 2 from the plan file; reuse or rewrite the draft tests. NOTE suite is green only
+  WITHOUT that file's imports — don't commit it until regions.py/svgrender.py exist.
+- **Remaining**: Task 3 Flask skeleton+QR e2e, Task 4 canvas transform, Task 5 text+logo,
+  Task 6 general tab, Task 7 bake.py two-face export (Bambu slice gate), Task 8 save/gallery
+  + final review. Specs per task in the plan file; TECH_SPEC.md unchanged/authoritative.
