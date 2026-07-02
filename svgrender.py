@@ -11,7 +11,7 @@ bg/border render from their (already-final) geom outside it. fill comes from the
 so recolor = swap fill only.
 """
 
-from shapely.geometry import MultiPolygon
+from shapely.geometry import Polygon
 
 
 def _fmt(v):
@@ -29,13 +29,16 @@ def _ring_d(coords):
 
 
 def path_d(geom):
-    """Polygon/MultiPolygon -> single SVG path `d` (one subpath per ring, evenodd holes)."""
+    """Polygon/MultiPolygon -> single SVG path `d` (one subpath per ring, evenodd holes).
+
+    Defensive: non-polygonal members of a GeometryCollection (lines/points from tangential
+    boolean-op contact) are skipped rather than crashing on `.exterior`."""
     if geom.is_empty:
         return ""
-    polys = list(geom.geoms) if isinstance(geom, MultiPolygon) else [geom]
+    polys = list(geom.geoms) if hasattr(geom, "geoms") else [geom]
     subpaths = []
     for p in polys:
-        if p.is_empty:
+        if not isinstance(p, Polygon) or p.is_empty:
             continue
         subpaths.append(_ring_d(p.exterior.coords))
         for interior in p.interiors:

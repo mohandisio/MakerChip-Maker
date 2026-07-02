@@ -17,12 +17,14 @@ the transformed content.
 
 Cache: module-level insertion-ordered LRU keyed by document.geometry_key(doc, face)
 (colors excluded) -> recolor is a cache HIT and never re-calls inputs.*. Cap 32.
+Not thread-safe; acceptable for a single-user local server.
 """
 
 from collections import OrderedDict, namedtuple
 
 from shapely.affinity import scale, translate
-from shapely.geometry import Point
+from shapely.geometry import GeometryCollection, MultiPolygon, Point, Polygon
+from shapely.ops import unary_union
 
 import document
 import inputs
@@ -88,6 +90,17 @@ def _content_local(doc, face, store):
     raise inputs.InputError(f"unknown face type {ftype!r}")
 
 
+def _polys_only(geom):
+    """Normalize a boolean-op result to polygonal-only. intersection()/difference() can
+    return GeometryCollection (or LineString/Point) on tangential boundary contact."""
+    if isinstance(geom, GeometryCollection):
+        parts = [g for g in geom.geoms if isinstance(g, (Polygon, MultiPolygon))]
+        return unary_union(parts) if parts else Polygon()
+    if not isinstance(geom, (Polygon, MultiPolygon)):
+        return Polygon()  # pure LineString/Point contact — nothing printable
+    return geom
+
+
 def _apply_transform(geom, transform):
     """SAME numbers the SVG <g> uses: scale about origin, then translate."""
     s = transform.get("scale", 1.0)
@@ -114,7 +127,7 @@ def _compute(doc, face, store):
     content = []
     union_all = None
     for name, local in raw:
-        baked = _apply_transform(local, transform).intersection(content_area)
+        baked = _polys_only(_apply_transform(local, transform).intersection(content_area))
         content.append((name, baked, local))
         if not baked.is_empty:
             union_all = baked if union_all is None else union_all.union(baked)
@@ -134,7 +147,9 @@ def _compute(doc, face, store):
     clean_union = None
     for r in regions:
         clean_union = r.geom if clean_union is None else clean_union.union(r.geom)
-    bg_geom = content_area if clean_union is None else content_area.difference(clean_union)
+    bg_geom = (
+        content_area if clean_union is None else _polys_only(content_area.difference(clean_union))
+    )
     regions.append(Region(name="bg", geom=bg_geom, local=bg_geom))
 
     # border = disc minus content area (same annulus both faces), only when thickness > 0
@@ -154,8 +169,9 @@ def face_regions(doc, face, store=None):
     doc = document.normalize(doc)
     key = document.geometry_key(doc, face)
     hit = _cache_get(key)
-    if hit is not None:
-        return hit
-    value = _compute(doc, face, store)
-    _cache_put(key, value)
-    return value
+    if hit is None:
+        hit = _compute(doc, face, store)
+        _cache_put(key, hit)
+    regions, warnings = hit
+    # shallow copies: callers mutating the returned lists must not corrupt the cache
+    return list(regions), list(warnings)

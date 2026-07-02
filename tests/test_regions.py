@@ -94,6 +94,27 @@ def test_transform_change_busts_cache(monkeypatch):
     assert calls["n"] == 2  # transform is geometry-affecting -> regenerate
 
 
+def test_cache_isolated_from_caller_mutation():
+    d = document.new_doc()
+    d["faces"]["a"]["type"] = "qr"
+    d["faces"]["a"]["content"] = {"url": "https://example.com"}
+
+    regions.clear_cache()
+    regs1, warns1 = regions.face_regions(d, "a")
+    n_regs, n_warns = len(regs1), len(warns1)
+
+    # caller mutates the returned lists in place — must not corrupt the cache
+    regs1.pop()
+    regs1.reverse()
+    warns1.append("caller-injected warning")
+
+    regs2, warns2 = regions.face_regions(d, "a")  # cache HIT
+    assert len(regs2) == n_regs
+    assert len(warns2) == n_warns
+    assert "caller-injected warning" not in warns2
+    assert regs2[-1].name == "bg"  # order intact despite caller's reverse()
+
+
 # ---------- border + content area ----------
 
 
@@ -188,8 +209,6 @@ def test_path_d_square_with_hole():
     d = svgrender.path_d(poly)
     assert d.count("Z") == 2  # exterior + interior ring
     assert d.startswith("M")
-    # coords rounded to 3 decimals: no long float tails
-    assert "0.0000" not in d
 
 
 def test_path_d_rounds_to_3_decimals():
@@ -199,6 +218,33 @@ def test_path_d_rounds_to_3_decimals():
     d = svgrender.path_d(poly)
     assert "1.123" in d
     assert "1.1234" not in d
+
+
+def test_polys_only_normalizes_geometry_collection():
+    from shapely.geometry import GeometryCollection, LineString, MultiPolygon, Point, Polygon
+
+    sq = Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])
+    mixed = GeometryCollection([sq, LineString([(5, 5), (6, 6)]), Point(9, 9)])
+    out = regions._polys_only(mixed)
+    assert isinstance(out, (Polygon, MultiPolygon))
+    assert out.area == pytest.approx(1.0)  # only the polygonal member survives
+
+    # pure line/point contact -> empty polygon, not a crash
+    assert regions._polys_only(LineString([(0, 0), (1, 1)])).is_empty
+    assert regions._polys_only(GeometryCollection([Point(0, 0)])).is_empty
+
+    # polygonal input passes through untouched
+    assert regions._polys_only(sq) is sq
+
+
+def test_path_d_skips_non_polygonal_collection_members():
+    from shapely.geometry import GeometryCollection, LineString, Point, Polygon
+
+    sq = Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])
+    mixed = GeometryCollection([sq, LineString([(5, 5), (6, 6)]), Point(9, 9)])
+    d = svgrender.path_d(mixed)  # must not crash on .exterior of a LineString
+    assert d.count("Z") == 1  # only the square rendered
+    assert d == svgrender.path_d(sq)
 
 
 def test_canvas_context_shape():
