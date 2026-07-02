@@ -399,7 +399,7 @@ auto-repair + warn, don't hard-fail.
 - Artifacts: `chip.py`, `inputs.py`, `validate.py`, `stage3.py`, `stage3_output.3mf`,
   `test_logo.png`.
 
-### Stage 4 progress (updated 2026-07-02) — Tasks 0-3 effectively DONE (one re-review pending)
+### Stage 4 progress (updated 2026-07-02) — Tasks 0-3 of 9 DONE
 Execution: subagent-driven per plan file (path above). Model floor for subagents:
 opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
 - **Task 0 DONE** (`5f4f6c2`): initial baseline commit of Stage 1-3 state. Spike artifacts
@@ -426,7 +426,8 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   boolean ops (crash path killed); cache returns list copies (aliasing footgun killed).
   51 tests green; CLI regression qr/text/image all PASS. (First Task-2 attempt died on a
   session limit with nothing committed — clean re-run succeeded.)
-- **Task 3 ~DONE, one formality left** (`371c19e` + review fixes `3fd3c7a`, 66 tests green):
+- **Task 3 DONE** (`371c19e` + review fixes `3fd3c7a`, 66 tests green — re-review APPROVED
+  2026-07-02, all 5 findings verified resolved, no new issues):
   Flask skeleton + QR face e2e. app.py factory + 6 routes (/, tab, type, content[qr-only],
   colors, palette), full template set, app.css, canvas.js STUB (real drag = Task 4),
   15 test-client tests. Error contract: InputError → same partial + `<mark>` + 422; never
@@ -435,12 +436,11 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   findings fixed in `3fd3c7a`**: render_side builds canvas ctx FIRST (single tab_side render,
   sole InputError owner — matters for Task 5), `oob_canvas` helper = one spelling of OOB
   render, palette hex `^#[0-9a-fA-F]{6}$` validation + 422 + test, dead except removed,
-  stale CSS comment dropped. Fix subagent died on session limit pre-commit; controller
-  verified all 5 fixes in code + committed. **PENDING: formal quality re-review of
-  `371c19e..3fd3c7a`** (controller-verified only) — run it next session, then close Task 3.
+  stale CSS comment dropped. (Fix subagent died on session limit pre-commit; controller
+  verified + committed; formal re-review then APPROVED all five with behavioral checks.)
   Accepted deferrals: `/palette` OOB canvas hardcodes face "a" (→ Task 4 active-face);
   `create_app(":memory:")` non-viable live (pre-existing store.py reconnect-per-op).
-- **Remaining**: quality re-review of `371c19e..3fd3c7a` (close Task 3) → Task 4 canvas
+- **Remaining**: Task 4 canvas
   transform (drag/scroll + numeric mirror; also fix /palette active-face deferral here),
   Task 5 text+logo faces, Task 6 general tab (palette add/remove, border, heights),
   Task 7 bake.py two-face export (Bambu slice gate), Task 8 save/gallery + final review.
