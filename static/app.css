@@ -1,5 +1,5 @@
 /* app.css — minimal layout on top of PicoCSS defaults. Grid: fixed sidebar + fluid canvas.
-   Segmented button rows, swatch buttons, inline error/warning marks. Target <120 lines. */
+   Segmented button rows, swatch buttons, inline error/warning marks. */
 
 .topbar {
   display: flex;

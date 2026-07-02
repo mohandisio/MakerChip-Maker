@@ -147,6 +147,15 @@ def test_palette_edit(client, store):
     assert "#123456" in canvas
 
 
+def test_palette_bad_hex_422(client, store):
+    cid = _new_chip_id(store)
+    before = store.get_chip(cid)["palette"]
+    r = client.post(f"/chip/{cid}/palette", data={"slot_0": "not-a-color"})
+    assert r.status_code == 422
+    assert "<mark" in r.get_data(as_text=True)
+    assert store.get_chip(cid)["palette"] == before  # nothing persisted
+
+
 def test_bad_face_letter_404(client, store):
     cid = _new_chip_id(store)
     assert client.post(f"/chip/{cid}/face/x/type", data={"type": "qr"}).status_code == 404

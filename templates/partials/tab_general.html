@@ -4,6 +4,8 @@
 <article class="tab-general">
   <header>General</header>
 
+  {% if error %}<mark class="error">{{ error }}</mark>{% endif %}
+
   <label>Chip name
     <input type="text" value="{{ doc.name }}" disabled />
   </label>

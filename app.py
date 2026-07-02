@@ -9,8 +9,13 @@ cache hits by construction.
 
 Error contract (TECH_SPEC §4): InputError / bad user input -> the SAME partial re-rendered
 with an inline <mark> and HTTP 422 (never a 500). Missing chip id -> 404; bad face letter
--> 404. Kept DRY via a small _render_error helper + a KeyError->404 errorhandler.
+-> 404. render_side is the single owner of the InputError catch for side-tab renders: it
+builds the canvas context BEFORE rendering the sidebar partial, so there is exactly one
+failure point and one tab_side render per request (matters once text/logo can raise on
+the normal path).
 """
+
+import re
 
 from flask import Flask, abort, render_template, request
 
@@ -23,6 +28,7 @@ from store import Store
 FACES = ("a", "b")
 TABS = ("general", "a", "b")
 FACE_TYPES = ("none", "qr", "text", "logo")
+HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 def create_app(db_path="makerchips.db"):
@@ -45,13 +51,19 @@ def create_app(db_path="makerchips.db"):
         ctx = svgrender.canvas_context(doc, face, regs)
         return {"ctx": ctx, "warnings": warnings, "oob": oob}
 
-    def render_side(chip_id, doc, face, status=200, error=None):
-        """tab_side partial + OOB canvas for `face`."""
+    def oob_canvas(doc, face):
+        """The one spelling of "render the OOB canvas partial" (may raise InputError)."""
+        return render_template("partials/canvas.html", **canvas_ctx(doc, face, oob=True))
+
+    def render_side(chip_id, doc, face):
+        """tab_side partial + OOB canvas for `face`. Sole owner of the InputError catch
+        for side renders: canvas context is built FIRST, so tab_side renders exactly once
+        — with the canvas on success, or with an inline <mark> + 422 on bad content."""
         try:
-            canvas = canvas_ctx(doc, face, oob=True)
+            canvas_html = oob_canvas(doc, face)
+            error, status = None, 200
         except InputError as e:
-            # content still bad — show the error but keep a blank canvas
-            return render_error_side(chip_id, doc, face, str(e))
+            canvas_html, error, status = "", str(e), 422
         html = render_template(
             "partials/tab_side.html",
             chip_id=chip_id,
@@ -59,8 +71,7 @@ def create_app(db_path="makerchips.db"):
             f=face,
             error=error,
         )
-        html += render_template("partials/canvas.html", **canvas)
-        return html, status
+        return html + canvas_html, status
 
     def render_error_side(chip_id, doc, face, message):
         """tab_side re-rendered with an inline <mark> error (422), no canvas swap."""
@@ -108,12 +119,7 @@ def create_app(db_path="makerchips.db"):
         if name == "general":
             return render_template("partials/tab_general.html", chip_id=chip_id, doc=doc)
         # side tab: sidebar partial + OOB-swap the canvas to that face
-        face = name
-        html = render_template(
-            "partials/tab_side.html", chip_id=chip_id, doc=doc, f=face, error=None
-        )
-        html += render_template("partials/canvas.html", **canvas_ctx(doc, face, oob=True))
-        return html
+        return render_side(chip_id, doc, name)
 
     @app.post("/chip/<int:chip_id>/face/<f>/type")
     def face_type(chip_id, f):
@@ -144,10 +150,7 @@ def create_app(db_path="makerchips.db"):
             face["colors"].setdefault("fg", 0)
             face["colors"].setdefault("bg", 1)
             store.update_doc(chip_id, doc)
-            try:
-                return render_side(chip_id, doc, f)
-            except InputError as e:
-                return render_error_side(chip_id, doc, f, str(e))
+            return render_side(chip_id, doc, f)  # owns the InputError catch
         # text/logo content land in later tasks
         return render_error_side(chip_id, doc, f, f"{ftype} content not implemented yet")
 
@@ -172,16 +175,16 @@ def create_app(db_path="makerchips.db"):
         face["colors"].update(updates)
         store.update_doc(chip_id, doc)
         # region_list partial + OOB canvas (fill-only; geometry cache hit)
-        regs, warnings = regions.face_regions(doc, f, store)
-        ctx = svgrender.canvas_context(doc, f, regs)
         html = render_template("partials/region_list.html", chip_id=chip_id, doc=doc, f=f)
-        html += render_template("partials/canvas.html", ctx=ctx, warnings=warnings, oob=True)
-        return html
+        return html + oob_canvas(doc, f)
 
     @app.post("/chip/<int:chip_id>/palette")
     def palette(chip_id):
         doc = load(chip_id)
         palette_list = doc["palette"]
+        # validate ALL submitted slots before applying any — a 422 must leave the
+        # rendered doc (and the store) exactly as it was
+        updates = {}
         for key, val in request.form.items():
             if not key.startswith("slot_"):
                 continue
@@ -189,15 +192,22 @@ def create_app(db_path="makerchips.db"):
                 i = int(key[len("slot_") :])
             except ValueError:
                 continue
+            if not HEX_COLOR.match(val):
+                html = render_template(
+                    "partials/tab_general.html",
+                    chip_id=chip_id,
+                    doc=doc,
+                    error=f"invalid color {val!r} for slot {i} (expected #RRGGBB)",
+                )
+                return html, 422
             if 0 <= i < len(palette_list):
-                palette_list[i] = val
+                updates[i] = val
+        for i, val in updates.items():
+            palette_list[i] = val
         store.update_doc(chip_id, doc)
         html = render_template("partials/tab_general.html", chip_id=chip_id, doc=doc)
         # OOB canvas (fill-only rerender for the currently-viewed face; default to a)
-        regs, warnings = regions.face_regions(doc, "a", store)
-        ctx = svgrender.canvas_context(doc, "a", regs)
-        html += render_template("partials/canvas.html", ctx=ctx, warnings=warnings, oob=True)
-        return html
+        return html + oob_canvas(doc, "a")
 
     # --- error handling -----------------------------------------------------------------
 
