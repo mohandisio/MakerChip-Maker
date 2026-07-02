@@ -1,6 +1,5 @@
-{# Side A/B tab, parametrized by `f`. Input-type selector + per-type controls. Only QR is
-   wired up this task; Text/Logo are disabled placeholders (next tasks). `error` renders as
-   an inline <mark> per the error contract. #}
+{# Side A/B tab, parametrized by `f`. Input-type selector + per-type controls. QR, Text,
+   and Logo are all wired up. `error` renders as an inline <mark> per the error contract. #}
 {% set face = doc.faces[f] %}
 <article class="tab-side">
   <header>Side {{ f | upper }}</header>
@@ -27,15 +26,47 @@
   {% include "partials/region_list.html" %}
 
   {% elif face.type == "text" %}
-  <fieldset disabled>
-    <label>Text <input type="text" placeholder="next task" /></label>
+  <fieldset>
+    <label>Text
+      <input type="text" name="text" value="{{ face.content.text or '' }}" />
+    </label>
+    <label>Font
+      <select name="font">
+        {% for fam in fonts %}
+        <option value="{{ fam }}" {{ "selected" if face.content.font == fam }}>{{ fam }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Size
+      <input type="number" name="size" min="4" max="30" step="1"
+             value="{{ face.content.size or 10 }}" />
+    </label>
+    <button hx-post="/chip/{{ chip_id }}/face/{{ f }}/content"
+            hx-include="closest fieldset" hx-target="#sidebar-content">Apply</button>
   </fieldset>
+  {% include "partials/region_list.html" %}
 
   {% elif face.type == "logo" %}
-  <fieldset disabled>
-    <label>Upload <input type="file" /></label>
-    <small>Logo upload lands in a later task.</small>
-  </fieldset>
+  <form hx-post="/chip/{{ chip_id }}/face/{{ f }}/content" hx-target="#sidebar-content"
+        hx-encoding="multipart/form-data">
+    <fieldset>
+      <label>Upload PNG
+        <input type="file" name="file" accept="image/png" />
+      </label>
+      <label>Colors
+        <select name="n_colors">
+          {% for n in range(2, 6) %}
+          <option value="{{ n }}" {{ "selected" if face.content.n_colors == n or (not face.content.n_colors and n == 4) }}>{{ n }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if face.content.asset %}
+      <img src="/asset/{{ face.content.asset }}" alt="uploaded logo" class="logo-thumb" />
+      {% endif %}
+      <button type="submit">Apply</button>
+    </fieldset>
+  </form>
+  {% include "partials/region_list.html" %}
 
   {% else %}
   <p><small>Pick an input type to start designing this side.</small></p>

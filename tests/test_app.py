@@ -6,6 +6,7 @@ tab routes, type switch (content reset), qr content -> regions, recolor, palette
 and the error contract (bad input -> 422 + <mark>, missing chip/face -> 404).
 """
 
+import io
 import sys
 from pathlib import Path
 
@@ -16,6 +17,20 @@ sys.path.insert(0, str(Path(__file__).parent.parent))  # project root, pre-packa
 import document
 from app import create_app
 from store import Store
+
+
+def _png_bytes(colors=((200, 0, 0), (0, 0, 200))):
+    """Tiny PNG: top half color[0], bottom half color[1]. Same pattern as test_regions.py."""
+    from PIL import Image
+
+    img = Image.new("RGB", (8, 8))
+    px = img.load()
+    for y in range(8):
+        for x in range(8):
+            px[x, y] = colors[0] if y < 4 else colors[1]
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
 
 
 @pytest.fixture
@@ -105,12 +120,188 @@ def test_qr_empty_url_422(client, store):
     assert "<mark" in r.get_data(as_text=True)
 
 
-def test_text_content_not_implemented_422(client, store):
+def test_text_content_end_to_end(client, store):
     cid = _new_chip_id(store)
     client.post(f"/chip/{cid}/face/a/type", data={"type": "text"})
-    r = client.post(f"/chip/{cid}/face/a/content", data={"text": "hi"})
+    r = client.post(
+        f"/chip/{cid}/face/a/content", data={"text": "hi", "font": "DejaVu Sans", "size": "12"}
+    )
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert 'data-region="fg"' in body
+    assert 'hx-swap-oob="true"' in body
+    doc = store.get_chip(cid)
+    face = doc["faces"]["a"]
+    assert face["content"] == {"text": "hi", "font": "DejaVu Sans", "size": 12.0}
+    assert face["colors"] == {"fg": 0, "bg": 1}
+
+
+def test_text_blank_422(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "text"})
+    r = client.post(
+        f"/chip/{cid}/face/a/content", data={"text": "   ", "font": "DejaVu Sans", "size": "10"}
+    )
     assert r.status_code == 422
     assert "<mark" in r.get_data(as_text=True)
+
+
+def test_text_size_clamped(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "text"})
+    client.post(
+        f"/chip/{cid}/face/a/content", data={"text": "hi", "font": "DejaVu Sans", "size": "99"}
+    )
+    doc = store.get_chip(cid)
+    assert doc["faces"]["a"]["content"]["size"] == 30.0
+
+
+def test_text_size_clamped_low(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "text"})
+    client.post(
+        f"/chip/{cid}/face/a/content", data={"text": "hi", "font": "DejaVu Sans", "size": "0"}
+    )
+    doc = store.get_chip(cid)
+    assert doc["faces"]["a"]["content"]["size"] == 4.0
+
+
+def test_text_bogus_font_422(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "text"})
+    r = client.post(
+        f"/chip/{cid}/face/a/content", data={"text": "hi", "font": "Comic Sans MS", "size": "10"}
+    )
+    assert r.status_code == 422
+    assert "<mark" in r.get_data(as_text=True)
+
+
+# --- logo content (Task 5) ------------------------------------------------------------
+
+
+def test_logo_content_end_to_end(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    data = {
+        "file": (io.BytesIO(_png_bytes()), "logo.png", "image/png"),
+        "n_colors": "2",
+    }
+    r = client.post(f"/chip/{cid}/face/a/content", data=data, content_type="multipart/form-data")
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert 'data-region="img0"' in body
+    assert 'hx-swap-oob="true"' in body
+    doc = store.get_chip(cid)
+    face = doc["faces"]["a"]
+    assert face["content"]["n_colors"] == 2
+    assert "asset" in face["content"] and face["content"]["asset"]
+    assert "bg" in face["colors"]
+    assert any(k.startswith("img") for k in face["colors"])
+    # bg always defaults to slot 1 (see app.py why-comment)
+    assert face["colors"]["bg"] == 1
+
+
+def test_logo_no_file_422(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    r = client.post(
+        f"/chip/{cid}/face/a/content", data={"n_colors": "4"}, content_type="multipart/form-data"
+    )
+    assert r.status_code == 422
+    assert "<mark" in r.get_data(as_text=True)
+
+
+def test_logo_rejects_non_png_422(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    jpeg_bytes = b"\xff\xd8\xff\xe0" + b"\x00" * 100  # JPEG magic, not PNG
+    data = {
+        "file": (io.BytesIO(jpeg_bytes), "logo.jpg", "image/jpeg"),
+        "n_colors": "4",
+    }
+    r = client.post(f"/chip/{cid}/face/a/content", data=data, content_type="multipart/form-data")
+    assert r.status_code == 422
+    assert "<mark" in r.get_data(as_text=True)
+
+
+def test_logo_rejects_oversized_upload_422(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    big = b"\x89PNG\r\n\x1a\n" + b"\x00" * (6 * 1024 * 1024)  # 6MB, PNG-magic prefixed
+    data = {
+        "file": (io.BytesIO(big), "logo.png", "image/png"),
+        "n_colors": "4",
+    }
+    r = client.post(f"/chip/{cid}/face/a/content", data=data, content_type="multipart/form-data")
+    assert r.status_code == 422
+    assert "<mark" in r.get_data(as_text=True)
+
+
+def test_logo_rejects_oversized_non_png_422(client, store):
+    # size check must fire even when the bytes also fail the PNG-magic check
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    big = b"\x00" * (6 * 1024 * 1024)
+    data = {
+        "file": (io.BytesIO(big), "logo.bin", "application/octet-stream"),
+        "n_colors": "4",
+    }
+    r = client.post(f"/chip/{cid}/face/a/content", data=data, content_type="multipart/form-data")
+    assert r.status_code == 422
+    assert "<mark" in r.get_data(as_text=True)
+
+
+def test_logo_recolor_img_region(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    data = {
+        "file": (io.BytesIO(_png_bytes()), "logo.png", "image/png"),
+        "n_colors": "2",
+    }
+    client.post(f"/chip/{cid}/face/a/content", data=data, content_type="multipart/form-data")
+    palette = document.new_doc()["palette"]
+    r = client.post(f"/chip/{cid}/face/a/colors", data={"color_img0": "2"})
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert 'data-region="img0"' in body
+    assert palette[2] in body
+    doc = store.get_chip(cid)
+    assert doc["faces"]["a"]["colors"]["img0"] == 2
+
+
+def test_asset_route_round_trips(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    png = _png_bytes()
+    data = {
+        "file": (io.BytesIO(png), "logo.png", "image/png"),
+        "n_colors": "2",
+    }
+    client.post(f"/chip/{cid}/face/a/content", data=data, content_type="multipart/form-data")
+    sha = store.get_chip(cid)["faces"]["a"]["content"]["asset"]
+    r = client.get(f"/asset/{sha}")
+    assert r.status_code == 200
+    assert r.mimetype == "image/png"
+    assert r.data == png
+
+
+def test_asset_route_unknown_sha_404(client):
+    assert client.get("/asset/deadbeef").status_code == 404
+
+
+def test_type_switch_away_from_logo_resets_content(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    data = {
+        "file": (io.BytesIO(_png_bytes()), "logo.png", "image/png"),
+        "n_colors": "2",
+    }
+    client.post(f"/chip/{cid}/face/a/content", data=data, content_type="multipart/form-data")
+    assert store.get_chip(cid)["faces"]["a"]["content"].get("asset")
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "none"})
+    doc = store.get_chip(cid)
+    assert doc["faces"]["a"]["content"] == {}
+    assert doc["faces"]["a"]["colors"] == {}
 
 
 def test_colors_recolor(client, store):

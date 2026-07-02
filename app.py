@@ -17,9 +17,10 @@ the normal path).
 
 import re
 
-from flask import Flask, abort, render_template, request
+from flask import Flask, Response, abort, render_template, request
 
 import document
+import inputs
 import regions
 import svgrender
 from inputs import InputError
@@ -29,6 +30,16 @@ FACES = ("a", "b")
 TABS = ("general", "a", "b")
 FACE_TYPES = ("none", "qr", "text", "logo")
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+# Curated cross-platform-ish families, verified resolvable via matplotlib's font_manager
+# in-venv (findfont(..., fallback_to_default=False) for each, see Task 5 notes). DejaVu
+# Sans/Serif are matplotlib-bundled (always present); the rest are common macOS/Win/Linux
+# system fonts likely to exist on most machines this app will run on.
+FONTS = ["DejaVu Sans", "DejaVu Serif", "Arial", "Georgia", "Times New Roman"]
+
+TEXT_SIZE_MIN, TEXT_SIZE_MAX = 4, 30
+LOGO_MAX_BYTES = 5 * 1024 * 1024
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 def create_app(db_path="makerchips.db"):
@@ -70,6 +81,7 @@ def create_app(db_path="makerchips.db"):
             doc=doc,
             f=face,
             error=error,
+            fonts=FONTS,
         )
         return html + canvas_html, status
 
@@ -81,6 +93,7 @@ def create_app(db_path="makerchips.db"):
             doc=doc,
             f=face,
             error=message,
+            fonts=FONTS,
         )
         return html, 422
 
@@ -92,6 +105,18 @@ def create_app(db_path="makerchips.db"):
         return render_template(
             "partials/transform_inputs.html", chip_id=chip_id, doc=doc, f=face, error=error
         )
+
+    def _nearest_slot(rgb, palette):
+        """Palette index whose hex is closest to `rgb` (Euclidean, RGB space). Ties -> the
+        lower index (min() keeps the first-seen minimum, and palette is walked in order)."""
+        best_i, best_d = 0, None
+        for i, hexcolor in enumerate(palette):
+            hexcolor = hexcolor.lstrip("#")
+            pr, pg, pb = (int(hexcolor[j : j + 2], 16) for j in (0, 2, 4))
+            d = (rgb[0] - pr) ** 2 + (rgb[1] - pg) ** 2 + (rgb[2] - pb) ** 2
+            if best_d is None or d < best_d:
+                best_i, best_d = i, d
+        return best_i
 
     # --- routes -------------------------------------------------------------------------
 
@@ -155,7 +180,61 @@ def create_app(db_path="makerchips.db"):
             face["colors"].setdefault("bg", 1)
             store.update_doc(chip_id, doc)
             return render_side(chip_id, doc, f)  # owns the InputError catch
-        # text/logo content land in later tasks
+
+        if ftype == "text":
+            text = request.form.get("text") or ""
+            font = request.form.get("font") or FONTS[0]
+            if font not in FONTS:
+                return render_error_side(chip_id, doc, f, f"unknown font {font!r}")
+            try:
+                size = float(request.form.get("size", 10))
+            except ValueError:
+                return render_error_side(chip_id, doc, f, "invalid text size")
+            size = min(max(size, TEXT_SIZE_MIN), TEXT_SIZE_MAX)
+            face["content"] = {"text": text, "font": font, "size": size}
+            face["colors"] = face.get("colors") or {}
+            face["colors"].setdefault("fg", 0)
+            face["colors"].setdefault("bg", 1)
+            store.update_doc(chip_id, doc)
+            return render_side(chip_id, doc, f)  # owns the InputError catch (blank text)
+
+        if ftype == "logo":
+            upload = request.files.get("file")
+            if upload is None or upload.filename == "":
+                return render_error_side(chip_id, doc, f, "choose a PNG file")
+            data = upload.read()
+            if not data:
+                return render_error_side(chip_id, doc, f, "choose a PNG file")
+            if len(data) > LOGO_MAX_BYTES:
+                return render_error_side(chip_id, doc, f, "file too large (max 5 MB)")
+            if not data.startswith(PNG_MAGIC):  # magic bytes, not filename/content-type
+                return render_error_side(chip_id, doc, f, "file must be a PNG image")
+            try:
+                n_colors = int(request.form.get("n_colors", 4))
+            except ValueError:
+                return render_error_side(chip_id, doc, f, "invalid n_colors")
+            n_colors = min(max(n_colors, 2), 5)
+
+            try:
+                pairs, suggestions = inputs.image_regions(data, n_colors=n_colors)
+            except InputError as e:
+                return render_error_side(chip_id, doc, f, str(e))
+
+            sha = store.put_asset(data, "image/png")
+            face["content"] = {"asset": sha, "n_colors": n_colors}
+            colors = {}
+            for name, _geom in pairs:
+                rgb = suggestions.get(name)
+                colors[name] = _nearest_slot(rgb, doc["palette"]) if rgb else 0
+            # "bg" has no suggested rgb (regions.py computes it as content-area minus
+            # content) -- always default it to slot 1 (the default palette's white slot)
+            # rather than trying to infer a "background-ish" color; keeps this simple and
+            # matches the QR/text default of bg=slot 1.
+            colors["bg"] = 1
+            face["colors"] = colors
+            store.update_doc(chip_id, doc)
+            return render_side(chip_id, doc, f)  # owns the InputError catch
+
         return render_error_side(chip_id, doc, f, f"{ftype} content not implemented yet")
 
     @app.post("/chip/<int:chip_id>/face/<f>/colors")
@@ -239,6 +318,14 @@ def create_app(db_path="makerchips.db"):
             html += oob_canvas(chip_id, doc, f)
         # canvas-drag commit: client already shows the right thing, no canvas markup.
         return html
+
+    @app.get("/asset/<sha>")
+    def asset(sha):
+        try:
+            data, mime = store.get_asset(sha)
+        except KeyError:
+            abort(404)
+        return Response(data, mimetype=mime)
 
     # --- error handling -----------------------------------------------------------------
 
