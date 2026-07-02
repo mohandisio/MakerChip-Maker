@@ -7,6 +7,10 @@
 
 <div class="layout">
   <aside id="sidebar">
+    {# Survives sidebar-content swaps (unlike a field inside tab_general.html) so canvas.js
+       can track the last-viewed face across tab switches; the palette form reads it via
+       hx-include so its OOB canvas targets the right face (Task 4 fix). #}
+    <input type="hidden" id="palette-face" name="face" value="{{ ctx.face }}" />
     <div class="segmented tabs">
       <button hx-get="/chip/{{ chip_id }}/tab/general" hx-target="#sidebar-content"
               class="{{ 'active' if active_tab == 'general' }}">General</button>

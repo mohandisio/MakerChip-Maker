@@ -45,22 +45,22 @@ def create_app(db_path="makerchips.db"):
         except KeyError:
             abort(404)
 
-    def canvas_ctx(doc, face, oob):
+    def canvas_ctx(chip_id, doc, face, oob):
         """Build the canvas partial context + warnings for `face`."""
         regs, warnings = regions.face_regions(doc, face, store)
         ctx = svgrender.canvas_context(doc, face, regs)
-        return {"ctx": ctx, "warnings": warnings, "oob": oob}
+        return {"chip_id": chip_id, "ctx": ctx, "warnings": warnings, "oob": oob}
 
-    def oob_canvas(doc, face):
+    def oob_canvas(chip_id, doc, face):
         """The one spelling of "render the OOB canvas partial" (may raise InputError)."""
-        return render_template("partials/canvas.html", **canvas_ctx(doc, face, oob=True))
+        return render_template("partials/canvas.html", **canvas_ctx(chip_id, doc, face, oob=True))
 
     def render_side(chip_id, doc, face):
         """tab_side partial + OOB canvas for `face`. Sole owner of the InputError catch
         for side renders: canvas context is built FIRST, so tab_side renders exactly once
         — with the canvas on success, or with an inline <mark> + 422 on bad content."""
         try:
-            canvas_html = oob_canvas(doc, face)
+            canvas_html = oob_canvas(chip_id, doc, face)
             error, status = None, 200
         except InputError as e:
             canvas_html, error, status = "", str(e), 422
@@ -88,6 +88,11 @@ def create_app(db_path="makerchips.db"):
         if face not in FACES:
             abort(404)
 
+    def render_transform_inputs(chip_id, doc, face, error=None):
+        return render_template(
+            "partials/transform_inputs.html", chip_id=chip_id, doc=doc, f=face, error=error
+        )
+
     # --- routes -------------------------------------------------------------------------
 
     @app.get("/")
@@ -102,10 +107,9 @@ def create_app(db_path="makerchips.db"):
         else:
             chip_id = store.create_draft(document.new_doc())
             doc = store.get_chip(chip_id)
-        canvas = canvas_ctx(doc, "a", oob=False)
+        canvas = canvas_ctx(chip_id, doc, "a", oob=False)
         return render_template(
             "index.html",
-            chip_id=chip_id,
             doc=doc,
             active_tab="general",
             **canvas,
@@ -176,12 +180,15 @@ def create_app(db_path="makerchips.db"):
         store.update_doc(chip_id, doc)
         # region_list partial + OOB canvas (fill-only; geometry cache hit)
         html = render_template("partials/region_list.html", chip_id=chip_id, doc=doc, f=f)
-        return html + oob_canvas(doc, f)
+        return html + oob_canvas(chip_id, doc, f)
 
     @app.post("/chip/<int:chip_id>/palette")
     def palette(chip_id):
         doc = load(chip_id)
         palette_list = doc["palette"]
+        active_face = request.form.get("face", "a")
+        if active_face not in FACES:
+            active_face = "a"
         # validate ALL submitted slots before applying any — a 422 must leave the
         # rendered doc (and the store) exactly as it was
         updates = {}
@@ -206,8 +213,36 @@ def create_app(db_path="makerchips.db"):
             palette_list[i] = val
         store.update_doc(chip_id, doc)
         html = render_template("partials/tab_general.html", chip_id=chip_id, doc=doc)
-        # OOB canvas (fill-only rerender for the currently-viewed face; default to a)
-        return html + oob_canvas(doc, "a")
+        # OOB canvas (fill-only rerender for the currently-viewed face)
+        return html + oob_canvas(chip_id, doc, active_face)
+
+    @app.post("/chip/<int:chip_id>/face/<f>/transform")
+    def face_transform(chip_id, f):
+        check_face(f)
+        doc = load(chip_id)
+        source = request.form.get("source", "canvas")
+
+        try:
+            x = float(request.form.get("x", ""))
+            y = float(request.form.get("y", ""))
+            scale = float(request.form.get("scale", ""))
+        except ValueError:
+            html = render_transform_inputs(chip_id, doc, f, error="invalid transform values")
+            return html, 422
+
+        x = round(max(-25.0, min(25.0, x)), 2)
+        y = round(max(-25.0, min(25.0, y)), 2)
+        scale = round(max(0.1, min(3.0, scale)), 2)
+
+        doc["faces"][f]["transform"] = {"x": x, "y": y, "scale": scale}
+        store.update_doc(chip_id, doc)
+
+        html = render_transform_inputs(chip_id, doc, f)
+        if source == "numeric":
+            # numeric edit busts the geometry cache anyway; OOB the canvas so it matches.
+            html += oob_canvas(chip_id, doc, f)
+        # canvas-drag commit: client already shows the right thing, no canvas markup.
+        return html
 
     # --- error handling -----------------------------------------------------------------
 

@@ -40,4 +40,8 @@
   {% else %}
   <p><small>Pick an input type to start designing this side.</small></p>
   {% endif %}
+
+  {% if face.type != "none" %}
+  {% include "partials/transform_inputs.html" %}
+  {% endif %}
 </article>

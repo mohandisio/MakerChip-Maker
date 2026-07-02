@@ -1,0 +1,28 @@
+{# Numeric mirror of the canvas drag/scale transform. One form, three inputs; each `change`
+   posts all three values (+ source=numeric so the route knows to OOB the canvas back). #}
+{% set face = doc.faces[f] %}
+{% set t = face.transform %}
+<div id="transform-inputs-{{ f }}">
+  {% if error %}<mark class="error">{{ error }}</mark>{% endif %}
+  <form class="transform-inputs">
+    <input type="hidden" name="source" value="numeric" />
+    <label>X mm
+      <input type="number" name="x" step="0.5" value="{{ t.x }}"
+             hx-post="/chip/{{ chip_id }}/face/{{ f }}/transform"
+             hx-include="closest form" hx-trigger="change"
+             hx-target="#transform-inputs-{{ f }}" hx-swap="outerHTML" />
+    </label>
+    <label>Y mm
+      <input type="number" name="y" step="0.5" value="{{ t.y }}"
+             hx-post="/chip/{{ chip_id }}/face/{{ f }}/transform"
+             hx-include="closest form" hx-trigger="change"
+             hx-target="#transform-inputs-{{ f }}" hx-swap="outerHTML" />
+    </label>
+    <label>Scale
+      <input type="number" name="scale" step="0.05" min="0.1" max="3.0" value="{{ t.scale }}"
+             hx-post="/chip/{{ chip_id }}/face/{{ f }}/transform"
+             hx-include="closest form" hx-trigger="change"
+             hx-target="#transform-inputs-{{ f }}" hx-swap="outerHTML" />
+    </label>
+  </form>
+</div>

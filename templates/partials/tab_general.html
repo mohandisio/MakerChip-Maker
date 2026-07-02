@@ -18,7 +18,7 @@
         <span>{{ loop.index0 }}</span>
         <input type="color" value="{{ hex }}" name="slot_{{ loop.index0 }}"
                hx-post="/chip/{{ chip_id }}/palette" hx-trigger="change"
-               hx-target="#sidebar-content" />
+               hx-include="#palette-face" hx-target="#sidebar-content" />
       </label>
       {% endfor %}
     </div>
