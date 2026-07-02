@@ -83,10 +83,11 @@ def solve_heights(current, edited, value):
         m_floor = max(MIDDLE_MIN, THICK - 2 * FACE_MAX)
         m = max(m_floor, min(value, THICK - 2 * FACE_MIN))
         rest = THICK - m
-        ratio = a / (a + b)
+        ratio = a / (a + b) if a + b else 0.5  # malformed doc (a==b==0): split evenly
         a, b = rest * ratio, rest * (1 - ratio)
         a = min(max(a, FACE_MIN), FACE_MAX)
         b = rest - a
+        # second pass: if clamping a forced b out of range, re-clamp b, give slack back to a
         b = min(max(b, FACE_MIN), FACE_MAX)
         a = rest - b
     else:

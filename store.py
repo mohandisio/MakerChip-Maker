@@ -46,7 +46,10 @@ class Store:
             conn.close()
 
     def _connect(self):
-        return sqlite3.connect(self.path)
+        conn = sqlite3.connect(self.path)
+        # Flask dev server is threaded; wait out brief write locks instead of raising
+        conn.execute("PRAGMA busy_timeout = 3000")
+        return conn
 
     def create_draft(self, doc):
         now = _now()
