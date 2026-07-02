@@ -1,0 +1,19 @@
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# app runtime
+makerchips.db
+
+# generated outputs (regenerable via stage3.py / export)
+*.3mf
+
+# retired spike artifacts — kept on disk for reference, never committed
+archive/
+
+# tooling / local
+.claude/
+.ruff_cache/
+.pytest_cache/
+node_modules/

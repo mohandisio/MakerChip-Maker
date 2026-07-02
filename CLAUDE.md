@@ -1,0 +1,398 @@
+# Makerchip Generator — Project Plan
+> Single source of truth for plan + decisions. Edit in place; do not fork into new docs.
+> Exception: `TECH_SPEC.md` = Stage 4 implementation spec (routes, schemas, module layout).
+
+## Goal
+Local web app (hosting = distant maybe-enhancement, not a stage goal) to design **makerchips** and export multicolor
+`.3mf` for 3D printing. Replicates MakerWorld keychain-generator UX: input → editable
+colored regions mapped to filaments → printable file. Standard chip size lets us skip
+MakerWorld's height-mapping step and focus on **two faces** + **QR / logo / text**.
+
+## Physical Spec
+- Shape: disc
+- Diameter: 40 mm
+- Thickness: 3.0 mm
+- Both faces independently customizable (e.g. logo on A, QR on B)
+- Color expression: **flush** — all regions share one Z plane, smooth surface.
+  Color = different filament per XY region, not raised/inset geometry.
+- Ink layer: thin top partition (~0.6–1.0 mm) split across XY into colored regions
+  that tile the full face; background is just one region. Base disc = remaining thickness.
+- Filaments: default 4, toggle to 8.
+
+## Inputs (all collapse to a polygon intermediate)
+- **QR** — `segno`. **Do NOT extrude each module as a separate cube** (3MF bloat). Extract
+  boolean matrix → `shapely.box` per module → **dilate each box by `module*0.02` (mitre)** so
+  diagonally-touching modules merge into real bridges (else a shared corner point → non-manifold
+  pinch) → `unary_union()` to merge into contiguous polygons. Foreground = union; background =
+  `disc.difference(union)`. Confirmed Stage 2: 321 boxes → 15 polygons, 625/625 module fidelity.
+  Do NOT `simplify` before extrude — collinear points are fine for the CDT prism; simplify risks
+  dropping needed boundary vertices.
+- **Text** — glyph outlines → polygons, no raster. **DECIDED Stage 3: `matplotlib.textpath.
+  TextPath((0,0), text, size).to_polygons(closed_only=True)`** (lowest-friction, cp314 wheel).
+  Holes (counters in a,e,o,A,R) resolved by **even-odd `symmetric_difference` of nested rings**
+  (`inputs.assemble()`), NOT winding bookkeeping.
+- **Image / logo** — only raster path. **cv2 has NO cp314 wheel → dropped.** DECIDED Stage 3:
+  `PIL.Image.quantize(colors=n)` (median-cut, built-in, no k-means) → per-palette-index mask →
+  `skimage.measure.find_contours(mask, 0.5)` → swap (row,col)→(x,y), flip y → even-odd
+  `assemble()` gives **holes natively** (no RETR_CCOMP hierarchy needed). One shared center+fit
+  transform across all color regions so they stay coincident. (Stretch: SVG via `svgpathtools`.)
+- Auto color from input; manual reassignment after. **Geometry never regenerates on recolor.**
+
+## Architecture
+Python owns geometry + authoritative 3MF. Thin three.js island for preview only.
+Server-rendered shell (Flask + Jinja2 + HTMX + PicoCSS); one contained JS viewport.
+Flush color is what makes this work: **recolor = swap material assignment, not geometry.**
+Server generates segmented mesh once → three.js holds named regions → recolor swaps
+material color client-side instantly (no round trip). Export POSTs color map back;
+Python bakes final 3MF. Not an SPA.
+
+## Save / Re-edit
+A chip is fully described by small JSON:
+`{ face_a:{type,content,color_map}, face_b:{...}, settings }`.
+Geometry is deterministic from it. JSON *is* both save and re-edit format — store in
+SQLite, regenerate everything. No separate persistence design.
+
+## UX Spec
+
+### Layout
+- **Left sidebar** — inspector pane with three segmented tabs: General, Side A, Side B.
+- **Center canvas** — 2D live preview of the active face (top-down view of the disc).
+  Supports direct manipulation (drag to reposition content, scroll to scale) AND numeric
+  controls in the sidebar (X/Y offset, scale %).
+- **Side switching** — toggle above the canvas (Side A | Side B). Auto-switches when user
+  selects the Side A or Side B tab in the sidebar.
+- **3D preview** — deferred. Alpha is 2D only. Stretch: small 3D thumbnail (bottom-right
+  of canvas, MakerWorld-style) that expands on click.
+
+### General Tab
+- **Chip name** — text field.
+- **Filament palette** — 4 slots by default, max 5. User picks colors here; these become the
+  only colors available across both sides. Numbered slots (maps to AMS slot order).
+  Add/remove within the 4–5 range.
+- **Border** — physical rim ring around the disc edge (part of the 40mm diameter; shrinks
+  the content area inward). Controls: color (from palette), thickness (mm).
+- **Border decoration** — TBD / placeholder. Variety patterns (knurling, text, etc.) to
+  differentiate chips. Design later.
+- **Height distribution** — three linked sliders/inputs: Side A height, Side B height,
+  Middle height. Constraint: A + B + Middle = 3.0mm. Changing one auto-adjusts the others.
+  Reasonable defaults: A=0.6, B=0.6, Middle=1.8.
+- **Save / Load / Export** — save to gallery (SQLite), load from gallery, export button.
+- Other settings TBD (added as discovered).
+
+### Side A / Side B Tabs (identical structure)
+- **Input type selector** — segmented control: Logo | QR Code | Text. One per face.
+- **Logo mode:**
+  - Upload PNG or SVG.
+  - Image is **masked to the content area** (disc minus border rim) — cannot extend beyond.
+  - Auto-vectorized into color regions.
+  - User manually assigns each detected region to a palette color (no auto-matching).
+  - Position: drag on canvas + numeric X/Y offset in sidebar.
+  - Scale: scroll on canvas + numeric scale % in sidebar.
+- **QR mode:**
+  - URL/string input field.
+  - QR generated in-app (`segno`), placed centered within content area.
+  - Color controls: foreground + background color, each picked from palette.
+  - Scale adjustment (auto-sized to fit, user can shrink).
+- **Text mode:**
+  - Text entry field.
+  - Font picker + size control.
+  - Color from palette.
+  - Position/scale controls (same drag + numeric pattern as logo).
+
+### Export Flow
+- Export button (in General tab or top bar) expands an inline panel:
+  - Export name (editable, defaults to chip name).
+  - Format: `.3mf` (only option for now).
+  - Export / Cancel.
+- Download starts on confirm.
+
+### User Flow (happy path)
+1. Open app → empty chip, General tab active.
+2. Set palette colors (or accept defaults).
+3. Configure border (color, thickness).
+4. Switch to Side A tab → canvas auto-shows Side A.
+5. Pick input type (e.g. Logo) → upload PNG → regions appear on canvas.
+6. Assign each region a palette color.
+7. Drag/scale to position within the disc.
+8. Switch to Side B tab → canvas flips → pick QR → enter URL → assign colors.
+9. Back to General → review heights → Export → name → download `.3mf`.
+
+## Stack
+
+| Layer | Pick | Note |
+|---|---|---|
+| Web | Flask + Jinja2 + HTMX + PicoCSS | canonical HTMX pairing; simpler than FastAPI for server-rendered |
+| 2D geometry | `shapely` + `numpy` | polygon ops, simplify, offset |
+| Raster | `Pillow` (`.quantize`) + `scikit-image` (`find_contours`) | image path only; cv2 dropped (no cp314 wheel) |
+| QR / text | `segno` (QR) + `matplotlib` (`TextPath`) | direct-to-polygon; `freetype-py` also lacks cp314 wheel |
+| Mesh | `trimesh` + `shapely.constrained_delaunay_triangles` | geometry only; no OpenCASCADE. Stage 2: `extrude_polygon`/earcut MIS-CAPS staircase polys → use CDT + manual `prism()` (caps + ring walls) instead. `triangle` engine has no cp314 wheel. |
+| 3MF write | `lib3mf` (official 3MF Consortium lib) | Materials Extension → "Standard 3MF"; trimesh's own 3MF color is broken (issue #2508). Hand-built XML = fallback only |
+| Preview | three.js island | load segmented mesh, client-side recolor |
+| Persistence | SQLite | cheap "my chips" gallery |
+| Env | `uv` (brew-installed) + project `.venv/`, py3.14.4 arm64, default PyPI | all deps have cp314/pure wheels; always use `.venv/bin/python` |
+
+## Flush Geometry Model — REVISED v2
+
+**Key insight (all 3 external sources converge): do boolean ops in 2D with shapely BEFORE
+extruding.** Region boundaries come out mathematically identical, then extrude straight up
+to the same Z. This dissolves the coplanar-watertightness problem that was the Stage 2 risk.
+
+Pipeline (color-mechanism-agnostic):
+1. Disc = `Point(0,0).buffer(20)` (40mm dia).
+2. Each feature (QR union / text glyphs / logo regions) = shapely polygon(s).
+3. Per color region: `disc.intersection(feature)`; background = `disc.difference(union(features))`.
+4. Boundaries now exact-coincident by construction (shared 2D coords).
+5. Extrude each planar region to identical top Z via the **`prism()` builder** (Stage 2):
+   `shapely.constrained_delaunay_triangles` for top+bottom caps, walls generated from the
+   polygon's own boundary rings → watertight by topology. (NOT `trimesh.extrude_polygon`/earcut,
+   which mis-caps rectilinear staircase polygons.)
+
+The 2D partition + per-region polygons is now the **single geometry path regardless of
+color mechanism.** `prism()`/`region()` in `stage2_qr.py` is the reusable extrude for QR, text,
+and image. Color mechanism becomes a swappable backend at the *write* step only.
+
+## Color Mechanism — DECIDED: (B) Part Material
+
+**Chosen: (B) parts-of-one-object, per-object base material.** Treated as the path forward
+unless Stage 1 prototype proves it doesn't slice cleanly in current Bambu + Orca.
+
+Rationale: most *established* community technique ("separate bodies per color, load as parts,
+assign extruder" — works across all slicers), clean named parts in the slicer object tree,
+trivial per-part recolor, and per-object material is the better-supported import path in
+practice (field reports flag single-mesh 3MF color import as less predictable). With
+2D-first booleans the old coplanar-watertightness objection is gone.
+
+Mechanics:
+- N watertight solids (one per color region), grouped under one `ComponentsObject` so they
+  stay position-locked and don't scatter on the plate.
+- Each mesh object gets one base material (its filament color).
+- Slot-order gotcha applies: slicer maps parts→AMS by **sequential index, not hex** → fix a
+  deterministic palette order.
+
+Fallback (only if B fails Stage 1):
+- **(A) single-mesh per-triangle `pid`** — documented Materials Extension; one solid, no
+  coplanar issue, but import less predictable on current Bambu. Kept as Plan B, not built now.
+- **(C) `paint_color`/`mmu_segmentation`** — proprietary/undocumented. Rejected outright.
+
+Geometry pipeline (2D partition → per-region polygons) is identical regardless, so if B ever
+fails we swap only the write step — no pipeline rework.
+
+### Slot-order gotcha (critical) — CORRECTED by Stage 1 evidence
+**Assumption was WRONG for Bambu.** Stage 1 slice test: Bambu Studio X1C does *Standard 3MF
+Color Parsing* — maps each part to its **nearest-color loaded AMS filament**, NOT by sequential
+index. Observed: black→slot1, white→slot3, yellow→slot2 (gold silk), grey→slot1. The
+`displaycolor` in our `<base>` materials IS read and drives the auto-map by color similarity.
+→ Practical truth: parts import as **separate editable bodies**; user reassigns each via the
+per-object Fila dropdown. So: still emit a deterministic palette order + meaningful displaycolors
+(helps the auto-map land close), but do NOT rely on a guaranteed index→slot mapping. Per-part
+editability is the real mechanism, and it works.
+
+### Writer: lib3mf vs hand-built XML — decide in Stage 1
+- `lib3mf` (official, BSD): clean for both A and B. External docs warn bindings are
+  un-pythonic / can segfault on bad indices. `wrapper.CreateRGBA/CreateColor` ints 0-255.
+- Hand-built XML (`zipfile` + `lxml`): a 3MF is a zip w/ `[Content_Types].xml`,
+  `_rels/.rels`, `3D/3dmodel.model`. Total control, no binary dep. Viable fallback;
+  several external sources prefer it for long-running reliability.
+- Decide empirically; both are small. trimesh's own 3MF color is broken (issue #2508) so
+  trimesh never writes the final colored file regardless.
+
+### Prior art (don't reinvent)
+- **ModelRift blog (multicolor 3MF export)** — color-region→multipart; 2D-bools-before-extrude.
+- **ajs1616/3mf-converter** — shows exactly which attrs slicers read (`basematerials`,
+  `colorgroup`, `pid`, `p1`, `paint_color`) + how to build valid `[Content_Types].xml`/rels.
+  Best reference for hand-built-XML fallback.
+- **3MF Materials Extension spec** (3MFConsortium/spec_materials) — authoritative for per-triangle `pid`.
+- **lib3mf official examples** — writer reference for both mechanisms.
+- **MakerWorld .3mf files** — unzip a real one to see the exact XML Bambu expects.
+- **Layerpaint / PlainMesh / printpal** — closed/paid; confirm the approach, reference only.
+- **MakerWorld generators** — closed; nothing to fork. We own the pipeline.
+
+## Stages
+
+Spike-first: prove the most-likely-to-fail thing before building the pipeline that feeds it.
+
+### Stage 1 — 3MF color spike (prove B; settle writer)
+Goal: hardcoded 2-color flush 40mm disc (background + centered inlay) as **(B) parts-of-one-
+object**, each part one base material, grouped under a ComponentsObject. Write via lib3mf;
+if bindings fight, hand-built XML.
+Success: opens in current Bambu + Orca, parts→AMS slots by index, slices clean.
+If B fails: fall back to (A) per-triangle `pid` before redesigning anything else.
+Verify: part-material import on 2026 Bambu, slot-order behavior, lib3mf-vs-XML ergonomics.
+
+### Stage 2 — Geometry pipeline (2D-first) — DONE ✅ (printed + scanned)
+Goal: `disc.intersection/difference` partition → per-region polygons → extrude to identical
+Z → feed winning writer from Stage 1. Driven by QR (`segno` matrix → `unary_union`).
+Success: URL string → printable QR chip via CLI, sliced, printed, **phone-scanned OK**.
+Result: `stage2_qr.py`. CDT `prism()` builder + module epsilon-dilate were the two fixes;
+see Stage 2 result in Research Log.
+
+### Stage 3 — Input types + validation — DONE ✅ (automated PASS, all 3 types)
+Goal: add text (glyphs) + image (quantize/vectorize) → same polygon intermediate;
+auto color extraction. Add `validate.py` pre-flight (below).
+Success: all three input types → polygons → chip, with degenerate inputs caught not crashed.
+Result: `stage3.py {qr|text|image} <content>`. All three bake watertight 3MFs through the
+shared `chip.bake()`; holes work (text counters, image holes); blank/degenerate inputs caught
+with clean messages. See Stage 3 result in Research Log. (Physical print of each = optional user
+gate, same pattern as Stages 1-2.)
+
+### Stage 4 — Web app
+Goal: Flask + HTMX + PicoCSS, two-face workflow, color-assignment UI, JSON/SQLite
+save-load, three.js preview.
+Success: design both faces in browser, save, reload, export.
+
+### Stage 5 — Quality + UX tuning
+Goal: iterate the UX toward what the user actually wants (canvas feel, region-assignment
+flow, defaults), harden edge cases, Bambu+Orca validation pass. Candidates: 3D thumbnail,
+border decoration, 8-color toggle, SVG logo input.
+Success: daily-drivable tool; UX validated by real use, not spec.
+NOT a goal: hosting/deploy — distant enhancement only (would be a container + Linux-host
+exercise; app is plain WSGI + SQLite, needs no code changes, so deferring costs nothing).
+
+## Conventions (decided 2026-07-01, pre-Stage-4)
+- **Format/lint**: `ruff` (format + lint), config in `pyproject.toml`. Run before commit.
+- **Type hints**: public surface only (cross-module signatures); internals stay dynamic.
+  Matches existing chip.py/inputs.py style — do not backfill annotations.
+- **Comments**: module docstring = role + design decisions; terse why-comments inline;
+  no per-function Args/Returns boilerplate.
+- **Commits**: short concise subject (imperative); details/description as bullet points
+  in body. No Co-Authored-By/Generated-With trailers. Never `--no-verify`.
+- **Deps**: `uv` + `pyproject.toml` + `uv.lock` (migrate off bare requirements.txt).
+
+## Open Decisions
+
+Resolved:
+- [x] trimesh = geometry only; never writes colored 3MF (issue #2508)
+- [x] Geometry = **2D shapely partition before extrude** (kills coplanar problem; all sources agree)
+- [x] `paint_color`/`mmu_segmentation` rejected (proprietary, undocumented)
+- [x] QR via `unary_union` of module boxes (not per-module cubes) — CONFIRMED Stage 2
+- [x] Extrude method: **CDT `prism()`** (shapely `constrained_delaunay_triangles` + ring walls),
+      NOT `extrude_polygon`/earcut (mis-caps staircase polys). Reusable for text/image. — Stage 2
+- [x] Diagonal-touch fix: **`module*0.02` mitre dilate before union** (bridges corner-only
+      contacts → manifold). Generalize to any grid/pixel input. — Stage 2
+- [x] ~~Vectorization = cv2 findContours hierarchy~~ **CHANGED Stage 3: cv2 has no cp314 wheel.**
+      Use `PIL.quantize` + `skimage.find_contours` + even-odd `symmetric_difference` for holes.
+- [x] Hole resolution (glyph counters, image holes) = **even-odd `symmetric_difference` of nested
+      rings** (`inputs.assemble()`) — one path for text + image. — Stage 3
+- [x] Text = `matplotlib.TextPath.to_polygons`; Image = `PIL.quantize`+`skimage.find_contours`. — Stage 3
+- [x] Core refactored into `chip.py` (geometry+writer) + `inputs.py` (qr/text/image) +
+      `validate.py` (preflight) + `stage3.py` (CLI). Stage 4 web app imports `chip`/`inputs`. — Stage 3
+- [x] Slot-order: map by sequential index not hex — fix palette order convention
+- [x] Color mechanism: **(B) part material / parts-of-one-object** — CONFIRMED by Stage 1
+      (4 editable parts, grouped, flush, printed). (A) per-triangle `pid` fallback NOT needed.
+- [x] Writer: **lib3mf 2.5.0** — DECIDED Stage 1. Won first try, zero friction; hand-built XML
+      fallback never needed.
+- [x] Slot-order: **corrected** — Bambu color-parses to nearest AMS filament, not by index;
+      rely on per-part editability instead.
+
+- [x] Flask over FastAPI — **Flask 3.1.3** (single-user, CPU-bound sync geometry; async buys
+      nothing; canonical HTMX pairing). — TECH_SPEC.md
+- [x] Preview = **server-rendered inline SVG** (shapely → `<path>`, recolor = client `fill`
+      swap; no three.js in alpha; 3D thumbnail stays Stage 5 stretch). — TECH_SPEC.md
+- [x] Stack re-validated 2026-07-01: htmx 2.0.9 (v4 in beta — avoid), PicoCSS 2.1.1,
+      trimesh pin `<5` (5.0rc out). opencv (abi3) + freetype-py (pure) now install on cp314
+      — noted, NOT migrating; proven paths stay. `triangle` still no cp314 wheel; trimesh
+      #2508 still open → lib3mf remains sole writer. — TECH_SPEC.md
+
+Rejected:
+- build123d / OpenCASCADE — 200MB+ kernel, overkill for flat extrusion.
+- Celery/Redis/Fargate/async-queue — not our project (local-first personal tool).
+
+## Pre-flight Validation (`validate.py`, Stage 3)
+
+Cheap sanity checks that prevent trimesh/earcut crashes on bad polygons. Single-user tool →
+auto-repair + warn, don't hard-fail.
+
+- `buffer(0)` to fix self-intersections (bowties) instantly; empty result = degenerate, drop.
+- min-area threshold (drop sub-printable specks).
+- min-edge length (slivers). NOTE: earcut inverted-normal risk is moot now — Stage 2 replaced
+  earcut with the CDT `prism()` builder, which is watertight by topology.
+- diagonal-touch bridging (`module*0.02` mitre dilate before union) — generalize to any
+  grid/pixel input (QR, quantized image masks) that can share corner-only contacts.
+- min-feature vs nozzle (0.4mm): warn feature will vanish in slicing (Stage 2 warns already).
+- QR hole-count ceiling (~200): warn to downscale rather than triangulate forever.
+- After: assert each region `trimesh` `is_watertight` (Stage 2 does this per-part before write).
+
+## Writer Notes (decide in Stage 1)
+
+- **lib3mf** (`pip install lib3mf`, v2.5.0, wheels linux/mac/win): `get_wrapper()` →
+  `CreateModel()` → `AddBaseMaterialGroup()` → `AddMaterial(name, CreateRGBA(r,g,b,255))`.
+  Per-triangle: `mesh.AddTriangle(..., pid=idx)`. Multi-part: `AddMeshObject` ×N +
+  `AddComponentsObject` to group (anti-scatter). `QueryWriter("3mf")`. Warn: un-pythonic,
+  can segfault on bad indices.
+- **Hand-built XML** fallback: zip with `[Content_Types].xml`, `_rels/.rels`,
+  `3D/3dmodel.model`. Copy structure from a real MakerWorld .3mf or the ajs1616 converter.
+
+## Research Log
+
+- **Color mechanism**: PrusaSlicer forum — "design separate bodies per color, load as parts,
+  assign extruder; works in all slicers." Painting (`mmu_segmentation`) encoding undocumented
+  (PrusaSlicer issue #13900, TriangleSelector.cpp). → multi-part chosen.
+- **Pocket+epsilon**: ModelRift blog "multicolor 3MF export" — boolean-subtract pockets,
+  inset shared boundaries by epsilon (~0.05mm) to avoid coplanar z-fighting.
+- **Parts vs objects**: Prusa forum/KB — multiple top-level *objects* scatter to bed;
+  must group as parts/components of one object to stay position-locked.
+- **Standard 3MF portability**: Layerpaint/PlainMesh emit Standard 3MF; Bambu "Standard 3MF
+  Color Parsing" auto-maps to AMS; opens Orca + Prusa. (Bambu 2.5+ coerces to Color Painting
+  on import — acceptable; colors still map.)
+- **AMS gotchas** (cinder.works): filament_id must not be empty; ams_mapping arrays exactly
+  4 elements. Relevant only if we ever do direct printer submission (out of scope now).
+- **Writer**: trimesh 3MF color broken (issue #2508) → lib3mf (BSD, official) is the writer.
+- **Vectorization**: OpenCV findContours RETR_CCOMP + shapely Polygon(shell, holes) — the
+  established mask→polygon-with-holes pattern.
+
+### Stage 1 result (2026-06-30) — SPIKE PASSED, printed
+- **Writer DECIDED: lib3mf 2.5.0.** Won first try, zero friction. Pure-ctypes `py3-none-universal2`
+  wheel, works on py3.14.4 arm64, no segfaults. Hand-built-XML fallback never needed. API:
+  `get_wrapper()` → `CreateModel` → `AddBaseMaterialGroup` + `AddMaterial(name, Color(r,g,b,255))`
+  → per-part `AddMeshObject`/`SetGeometry(Position[], Triangle[])`/`SetObjectLevelProperty(grpResID,
+  propID)` → `AddComponentsObject`+`AddComponent(obj, identityTransform)` → `AddBuildItem`.
+- **Mechanism (B) parts-of-one-object: CONFIRMED.** Opened in Bambu Studio X1C as 4 separate
+  editable parts (Object_1 + 3 sub-parts) under one grouped object — no scatter. Flush top, no
+  z-fighting, sliced + **physically printed**. Coplanar 2D-boolean partition held; **no epsilon
+  inset needed.** (A) per-triangle pid fallback NOT triggered.
+- **Slot-order: corrected** — Bambu color-parses, not index-maps. See "Slot-order gotcha" above.
+- Geometry: shapely partition (buffer res=128) → `trimesh.creation.extrude_polygon` → ink rings
+  lifted z+2.4 to shared top z=3.0. All parts `is_watertight`. Triangulation backend =
+  `mapbox_earcut`. trimesh reload needs `networkx`+`lxml`.
+- Artifacts: `spike_3mf.py`, `spike_output.3mf`, `requirements.txt`, project `.venv/`.
+
+### Stage 2 result (2026-06-30) — PASSED, printed + phone-scanned
+- **2D-first partition CONFIRMED on real input.** `url -> segno matrix -> shapely.box per dark
+  module -> unary_union -> disc.intersection/difference -> extrude -> lib3mf`. CLI:
+  `stage2_qr.py "<url>"` -> `stage2_output.3mf` (3 parts: black QR / white field / grey base).
+- **No per-cube bloat**: 321 module boxes -> `unary_union` -> 15 contiguous polygons. QR fidelity
+  **625/625 module centers** correct after merge+clip (structurally intact, scannable).
+- **TRIANGULATION GOTCHA (important for Stage 3 too):** `mapbox_earcut` (trimesh default) MIS-CAPS
+  staircase/L-shaped rectilinear polygons -> ~40/82 non-watertight. `triangle` engine has **no
+  cp314 wheel**. Fix: `shapely.constrained_delaunay_triangles` (GEOS 3.13) + **manual prism**
+  (CDT caps + walls from the polygon's own rings) -> watertight by topology. This `prism()`/
+  `region()` pair in `stage2_qr.py` is the reusable extrude path for text/image in Stage 3.
+- **DIAGONAL-TOUCH PINCH:** diagonally-adjacent QR modules share one corner point -> non-manifold
+  vertex after concat. Fix: dilate each module by `module*0.02` mitre before union so diagonal
+  neighbors merge into a real bridge (ModelRift epsilon, applied at module level). Negligible
+  visual (~0.022mm on 1.12mm module).
+- New deps: `segno` (QR), `scipy` (trimesh graph/repair). All on py3.14 arm64.
+- **GATE CLOSED**: `stage2_output.3mf` printed on Bambu X1C + **phone-scanned the physical print
+  successfully**. Full QR path (generate → merge → partition → CDT prism → lib3mf → print → scan)
+  proven end-to-end.
+- Artifacts: `stage2_qr.py`, `stage2_output.3mf`, `stage2_qr_reference.png`.
+
+### Stage 3 result (2026-06-30) — all 3 input types AUTOMATED PASS
+- **Core refactored** into reusable modules (Stage 4 imports these):
+  `chip.py` (disc/prism/region/bake/verify), `inputs.py` (qr/text/image → colored regions),
+  `validate.py` (buffer(0) heal, speck drop, thin-feature warn), `stage3.py` (CLI dispatch).
+- **Single geometry path CONFIRMED across all inputs.** Every type → `[(name,rgb,geom)]` →
+  `chip.bake()` → CDT `prism()` → lib3mf. Verified watertight:
+    * `qr "url"` → 3 parts (black/white/grey)
+    * `text "MAKER"` → 5 glyph solids; A & R counters correctly become white bodies
+    * `image logo.png 3` → 4 parts; red ring's hole + blue inlay resolved
+- **Holes = even-odd `symmetric_difference`** of nested rings (`inputs.assemble()`), one helper
+  for both glyph counters and image holes. No winding/hierarchy code.
+- **cv2 + freetype-py have NO cp314 wheel** → text via `matplotlib.TextPath`, image via
+  `PIL.quantize` + `skimage.find_contours`. All installed clean on py3.14 arm64.
+- **Degenerate inputs caught, not crashed**: blank/whitespace text → clean message; solid
+  single-color image → "no printable foreground"; validate drops sub-area specks + warns
+  <0.4mm features.
+- New deps: `matplotlib`, `scikit-image`, `pillow`, `fonttools`.
+- Artifacts: `chip.py`, `inputs.py`, `validate.py`, `stage3.py`, `stage3_output.3mf`,
+  `test_logo.png`.
