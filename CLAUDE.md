@@ -418,10 +418,11 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   inputs.py refactor (InputError, logging, `[(name, geom)]` returns, bytes upload support),
   validate returns warnings, stage3.py+smoke adaptation, new `regions.py` (face partition,
   transform, border annulus, LRU cache on document.geometry_key) + `svgrender.py` (path_d
-  evenodd + canvas context). Leftover: **uncommitted draft `tests/test_regions.py`** (its
-  failing-tests-first step; inputs/validate/stage3 untouched). Next session: re-dispatch
-  Task 2 from the plan file; reuse or rewrite the draft tests. NOTE suite is green only
-  WITHOUT that file's imports — don't commit it until regions.py/svgrender.py exist.
+  evenodd + canvas context). Leftover draft tests moved to
+  **`archive/task2-draft-test_regions.py`** (was breaking pytest collection while sitting
+  in tests/ — imports modules that don't exist yet). inputs/validate/stage3 untouched.
+  Next session: re-dispatch Task 2 from the plan file; reuse or rewrite the archived
+  draft tests. Suite green (35 tests), working tree clean.
 - **Remaining**: Task 3 Flask skeleton+QR e2e, Task 4 canvas transform, Task 5 text+logo,
   Task 6 general tab, Task 7 bake.py two-face export (Bambu slice gate), Task 8 save/gallery
   + final review. Specs per task in the plan file; TECH_SPEC.md unchanged/authoritative.
