@@ -399,7 +399,7 @@ auto-repair + warn, don't hard-fail.
 - Artifacts: `chip.py`, `inputs.py`, `validate.py`, `stage3.py`, `stage3_output.3mf`,
   `test_logo.png`.
 
-### Stage 4 progress (updated 2026-07-02) — Tasks 0-3 of 9 DONE
+### Stage 4 progress (updated 2026-07-02) — Tasks 0-4 of 9 DONE
 Execution: subagent-driven per plan file (path above). Model floor for subagents:
 opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
 - **Task 0 DONE** (`5f4f6c2`): initial baseline commit of Stage 1-3 state. Spike artifacts
@@ -440,11 +440,19 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   verified + committed; formal re-review then APPROVED all five with behavioral checks.)
   Accepted deferrals: `/palette` OOB canvas hardcodes face "a" (→ Task 4 active-face);
   `create_app(":memory:")` non-viable live (pre-existing store.py reconnect-per-op).
-- **Remaining**: Task 4 canvas
-  transform (drag/scroll + numeric mirror; also fix /palette active-face deferral here),
-  Task 5 text+logo faces, Task 6 general tab (palette add/remove, border, heights),
-  Task 7 bake.py two-face export (Bambu slice gate), Task 8 save/gallery + final review.
-  Specs per task in the plan file; TECH_SPEC.md unchanged/authoritative.
+- **Task 4 DONE** (`01c7e56` + edge-case fixes `cfa8260`, 78 tests green; spec review passed
+  incl. y-sign math walk + live curl; quality APPROVED, follow-ups fixed + browser-verified):
+  real `canvas.js` (121 lines: document-delegated pointer drag, wheel scale ×1.05 clamp
+  [0.1,3.0] with 300ms debounce, doc-space numbers in data-x/y/scale — JS never parses
+  transform strings), `/transform` route (clamp via new `document.clamp_transform`, round
+  2dp, `source=canvas` → numeric-inputs partial only / `source=numeric` → + OOB canvas),
+  `transform_inputs.html` partial, `/palette` active-face fix (hidden #palette-face input
+  outside #sidebar-content, updated on htmx:afterSwap). Edge cases fixed after review:
+  stale debounce timer cleared on canvas swap; `pointercancel` resets drag state.
+  Y-sign convention: doc +y up; content group emits `translate(x,-y)` inside `scale(1,-1)`.
+- **Remaining**: Task 5 text+logo faces, Task 6 general tab (palette add/remove, border,
+  heights), Task 7 bake.py two-face export (Bambu slice gate), Task 8 save/gallery + final
+  review. Specs per task in the plan file; TECH_SPEC.md unchanged/authoritative.
   Session-limit lesson: two subagents died mid-task on limits (first Task-2 attempt; Task-3
   fix round) — both times recovery = check `git status`/`git log` for uncommitted work,
   verify inline, commit or re-dispatch. Suite + tree state always recorded here before stop.
