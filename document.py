@@ -1,0 +1,152 @@
+"""
+document.py — chip-doc schema: defaults, normalize, height-constraint solver, palette ops.
+
+The chip document (TECH_SPEC §5) is the single source of truth: geometry is deterministic
+from it, and it is both the save format and the re-edit format (CLAUDE.md). Two mutation
+classes matter downstream (regions.py cache key): geometry-affecting keys (face type/
+content/transform, border thickness) vs color-only keys (palette, colors, heights, name).
+`geometry_key()` draws that line so recolor never regenerates geometry.
+"""
+
+import hashlib
+import json
+
+VERSION = 1
+DEFAULT_PALETTE = ["#000000", "#FFFFFF", "#FFD700", "#808080"]
+PALETTE_MIN, PALETTE_MAX = 4, 5
+
+FACE_MIN, FACE_MAX, MIDDLE_MIN, THICK = 0.4, 1.0, 0.6, 3.0
+
+
+def _default_face():
+    return {
+        "type": "none",
+        "content": {},
+        "transform": {"x": 0.0, "y": 0.0, "scale": 1.0},
+        "colors": {},
+    }
+
+
+def new_doc():
+    """Fresh default doc. Deep copy — no shared mutable state across calls."""
+    return {
+        "version": VERSION,
+        "name": "my chip",
+        "palette": list(DEFAULT_PALETTE),
+        "base_slot": 3,
+        "border": {"slot": 0, "thickness_mm": 0.0},
+        "heights": {"a": 0.6, "b": 0.6},
+        "faces": {"a": _default_face(), "b": _default_face()},
+    }
+
+
+def _normalize_face(face):
+    defaults = _default_face()
+    face = dict(face or {})
+    out = dict(defaults)
+    out.update({k: v for k, v in face.items() if k not in ("transform", "colors")})
+    out["transform"] = {**defaults["transform"], **(face.get("transform") or {})}
+    out["colors"] = dict(face.get("colors") or {})
+    return out
+
+
+def normalize(doc):
+    """Deep-fill missing keys from defaults. Does not mutate input; old/partial docs
+    normalize forward — this is the only "migration" this app has (CLAUDE.md)."""
+    doc = doc or {}
+    defaults = new_doc()
+    out = dict(defaults)
+    out.update({k: v for k, v in doc.items() if k not in ("border", "heights", "faces")})
+    out["border"] = {**defaults["border"], **(doc.get("border") or {})}
+    out["heights"] = {**defaults["heights"], **(doc.get("heights") or {})}
+    faces_in = doc.get("faces") or {}
+    out["faces"] = {
+        "a": _normalize_face(faces_in.get("a")),
+        "b": _normalize_face(faces_in.get("b")),
+    }
+    return out
+
+
+def middle(heights):
+    return THICK - heights["a"] - heights["b"]
+
+
+def solve_heights(current, edited, value):
+    """User edits "a", "b", or "middle"; the other two absorb. Constraints: each face
+    ink in [0.4, 1.0]mm, middle >= 0.6mm, total exactly 3.0mm. Returns new {"a","b"}.
+
+    Note: middle's floor is really max(MIDDLE_MIN, THICK - 2*FACE_MAX) — below that,
+    satisfying both faces <= FACE_MAX and the exact 3.0mm total is impossible, so the
+    face-max constraint wins (it's the physical one; middle just fills the remainder)."""
+    a, b = current["a"], current["b"]
+    if edited == "middle":
+        m_floor = max(MIDDLE_MIN, THICK - 2 * FACE_MAX)
+        m = max(m_floor, min(value, THICK - 2 * FACE_MIN))
+        rest = THICK - m
+        ratio = a / (a + b)
+        a, b = rest * ratio, rest * (1 - ratio)
+        a = min(max(a, FACE_MIN), FACE_MAX)
+        b = rest - a
+        b = min(max(b, FACE_MIN), FACE_MAX)
+        a = rest - b
+    else:
+        v = min(max(value, FACE_MIN), FACE_MAX)
+        other = b if edited == "a" else a
+        other = min(
+            other, THICK - MIDDLE_MIN - v
+        )  # shrink other face before violating middle floor
+        other = min(max(other, FACE_MIN), FACE_MAX)
+        v = min(v, THICK - MIDDLE_MIN - other)
+        a, b = (v, other) if edited == "a" else (other, v)
+    return {"a": round(a, 2), "b": round(b, 2)}
+
+
+def add_slot(doc, color):
+    """Append a palette color. Returns new doc; rejects growth past PALETTE_MAX."""
+    if len(doc["palette"]) >= PALETTE_MAX:
+        raise ValueError(f"palette already at max ({PALETTE_MAX} slots)")
+    new = json.loads(json.dumps(doc))  # deep copy, no mutation of input
+    new["palette"].append(color)
+    return new
+
+
+def remove_slot(doc, index):
+    """Remove palette slot `index`. Orphaned refs (faces.*.colors, border.slot, base_slot)
+    remap to slot 0 with a warning; refs above `index` shift down by 1. Returns
+    (new_doc, warnings); rejects shrinking below PALETTE_MIN."""
+    if len(doc["palette"]) <= PALETTE_MIN:
+        raise ValueError(f"palette already at min ({PALETTE_MIN} slots)")
+    new = json.loads(json.dumps(doc))  # deep copy, no mutation of input
+    warnings = []
+
+    def remap(slot, where):
+        if slot == index:
+            warnings.append(f"{where} pointed at removed slot {index}; reset to slot 0")
+            return 0
+        return slot - 1 if slot > index else slot
+
+    new["base_slot"] = remap(new["base_slot"], "base_slot")
+    new["border"]["slot"] = remap(new["border"]["slot"], "border.slot")
+    for f in ("a", "b"):
+        colors = new["faces"][f]["colors"]
+        for region, slot in list(colors.items()):
+            colors[region] = remap(slot, f"faces.{f}.colors.{region}")
+
+    del new["palette"][index]
+    return new, warnings
+
+
+def geometry_key(doc, face):
+    """sha256 over the geometry-affecting subset for `face`: type, content, transform,
+    border thickness. Colors/palette/heights/name are excluded — recolor never
+    regenerates geometry (core project rule)."""
+    f = doc["faces"][face]
+    payload = {
+        "face": face,
+        "type": f["type"],
+        "content": f["content"],
+        "transform": f["transform"],
+        "border_thickness_mm": doc["border"]["thickness_mm"],
+    }
+    canonical = json.dumps(payload, sort_keys=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

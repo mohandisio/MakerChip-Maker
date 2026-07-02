@@ -1,0 +1,232 @@
+"""Tests for document.py — chip-doc schema, normalize, height solver, palette ops.
+
+Follows tests/test_smoke.py's sys.path pattern for the pre-package flat layout.
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+import pytest
+
+import document
+
+# --- new_doc ---
+
+
+def test_new_doc_defaults():
+    doc = document.new_doc()
+    assert doc["version"] == 1
+    assert len(doc["palette"]) == 4
+    assert doc["heights"] == {"a": 0.6, "b": 0.6}
+    assert doc["faces"]["a"]["type"] == "none"
+    assert doc["faces"]["b"]["type"] == "none"
+    assert doc["base_slot"] == 3
+
+
+def test_new_doc_no_shared_mutable_state():
+    a = document.new_doc()
+    b = document.new_doc()
+    a["palette"].append("#123456")
+    a["faces"]["a"]["colors"]["fg"] = 1
+    assert len(b["palette"]) == 4
+    assert b["faces"]["a"]["colors"] == {}
+
+
+# --- normalize ---
+
+
+def test_normalize_fills_missing_keys():
+    partial = {"name": "x"}
+    doc = document.normalize(partial)
+    assert doc["name"] == "x"
+    assert doc["version"] == 1
+    assert len(doc["palette"]) == 4
+    assert doc["heights"] == {"a": 0.6, "b": 0.6}
+    assert doc["faces"]["a"]["type"] == "none"
+    assert doc["faces"]["b"]["transform"] == {"x": 0.0, "y": 0.0, "scale": 1.0}
+
+
+def test_normalize_does_not_mutate_input():
+    partial = {"name": "x"}
+    document.normalize(partial)
+    assert partial == {"name": "x"}
+
+
+def test_normalize_preserves_partial_face_content():
+    partial = {"faces": {"a": {"type": "qr", "content": {"url": "https://x"}}}}
+    doc = document.normalize(partial)
+    assert doc["faces"]["a"]["type"] == "qr"
+    assert doc["faces"]["a"]["content"] == {"url": "https://x"}
+    assert doc["faces"]["a"]["transform"] == {"x": 0.0, "y": 0.0, "scale": 1.0}
+    assert doc["faces"]["b"]["type"] == "none"
+
+
+# --- middle ---
+
+
+def test_middle():
+    assert document.middle({"a": 0.6, "b": 0.6}) == pytest.approx(1.8)
+    assert document.middle({"a": 1.0, "b": 1.0}) == pytest.approx(1.0)
+
+
+# --- solve_heights ---
+
+
+def test_solve_heights_edit_a_sum_invariant():
+    current = {"a": 0.6, "b": 0.6}
+    result = document.solve_heights(current, "a", 1.0)
+    total = result["a"] + result["b"] + document.middle(result)
+    assert total == pytest.approx(3.0, abs=1e-9)
+    assert 0.4 <= result["b"] <= 1.0
+    assert document.middle(result) >= 0.6 - 1e-9
+    assert result["a"] == pytest.approx(1.0)
+
+
+def test_solve_heights_edit_a_clamped_to_max():
+    current = {"a": 0.6, "b": 0.6}
+    result = document.solve_heights(current, "a", 5.0)
+    assert result["a"] == pytest.approx(1.0)
+    total = result["a"] + result["b"] + document.middle(result)
+    assert total == pytest.approx(3.0, abs=1e-9)
+
+
+def test_solve_heights_edit_middle_clamps_faces_min():
+    current = {"a": 0.6, "b": 0.6}
+    result = document.solve_heights(current, "middle", 2.5)
+    assert result["a"] >= 0.4 - 1e-9
+    assert result["b"] >= 0.4 - 1e-9
+    total = result["a"] + result["b"] + document.middle(result)
+    assert total == pytest.approx(3.0, abs=1e-9)
+
+
+def test_solve_heights_edit_b_clamped_to_min():
+    current = {"a": 0.6, "b": 0.6}
+    result = document.solve_heights(current, "b", 0.1)
+    assert result["b"] == pytest.approx(0.4)
+    total = result["a"] + result["b"] + document.middle(result)
+    assert total == pytest.approx(3.0, abs=1e-9)
+
+
+def test_solve_heights_middle_never_below_min():
+    current = {"a": 0.6, "b": 0.6}
+    result = document.solve_heights(current, "a", 1.0)
+    assert document.middle(result) >= 0.6 - 1e-9
+
+
+def test_solve_heights_edit_middle_to_zero_keeps_faces_in_range():
+    # middle's nominal floor (0.6) is below what's physically reachable once faces
+    # are capped at 1.0mm each (3.0 - 1.0 - 1.0 = 1.0 is the true floor) — faces must
+    # not be pushed past FACE_MAX to hit a middle value below that.
+    current = {"a": 0.6, "b": 0.6}
+    result = document.solve_heights(current, "middle", 0.0)
+    assert result["a"] <= 1.0 + 1e-9
+    assert result["b"] <= 1.0 + 1e-9
+    total = result["a"] + result["b"] + document.middle(result)
+    assert total == pytest.approx(3.0, abs=1e-9)
+
+
+# --- add_slot / remove_slot ---
+
+
+def test_add_slot_to_five_ok():
+    doc = document.new_doc()
+    doc = document.add_slot(doc, "#00FF00")
+    assert len(doc["palette"]) == 5
+
+
+def test_add_slot_beyond_five_raises():
+    doc = document.new_doc()
+    doc = document.add_slot(doc, "#00FF00")
+    with pytest.raises(ValueError):
+        document.add_slot(doc, "#0000FF")
+
+
+def test_remove_slot_below_four_raises():
+    doc = document.new_doc()
+    with pytest.raises(ValueError):
+        document.remove_slot(doc, 0)
+
+
+def test_remove_slot_orphaned_region_remaps_and_warns():
+    doc = document.new_doc()
+    doc = document.add_slot(doc, "#00FF00")  # now 5 slots, index 4 is new
+    doc["faces"]["a"]["colors"]["fg"] = 4
+    doc["border"]["slot"] = 4
+    doc["base_slot"] = 4
+
+    new_doc, warnings = document.remove_slot(doc, 4)
+
+    assert len(new_doc["palette"]) == 4
+    assert new_doc["faces"]["a"]["colors"]["fg"] == 0
+    assert new_doc["border"]["slot"] == 0
+    assert new_doc["base_slot"] == 0
+    assert len(warnings) > 0
+    assert all(isinstance(w, str) for w in warnings)
+
+
+def test_remove_slot_shifts_indices_above_removed():
+    doc = document.new_doc()
+    doc = document.add_slot(doc, "#00FF00")  # 5 slots: 0,1,2,3,4
+    doc["faces"]["a"]["colors"]["fg"] = 3  # index above the one we'll remove (1)
+
+    new_doc, warnings = document.remove_slot(doc, 1)
+
+    assert len(new_doc["palette"]) == 4
+    assert new_doc["faces"]["a"]["colors"]["fg"] == 2  # shifted down by 1
+    assert warnings == []
+
+
+def test_remove_slot_does_not_mutate_input():
+    doc = document.new_doc()
+    doc = document.add_slot(doc, "#00FF00")
+    original_len = len(doc["palette"])
+    document.remove_slot(doc, 4)
+    assert len(doc["palette"]) == original_len
+
+
+# --- geometry_key ---
+
+
+def test_geometry_key_stable_across_color_change():
+    doc = document.new_doc()
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://example.com"}
+    key1 = document.geometry_key(doc, "a")
+
+    doc["faces"]["a"]["colors"]["fg"] = 2
+    doc["palette"][0] = "#123456"
+    key2 = document.geometry_key(doc, "a")
+
+    assert key1 == key2
+
+
+def test_geometry_key_differs_on_transform_change():
+    doc = document.new_doc()
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://example.com"}
+    key1 = document.geometry_key(doc, "a")
+
+    doc["faces"]["a"]["transform"]["x"] = 5.0
+    key2 = document.geometry_key(doc, "a")
+
+    assert key1 != key2
+
+
+def test_geometry_key_differs_between_faces():
+    doc = document.new_doc()
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://example.com"}
+    doc["faces"]["b"]["type"] = "qr"
+    doc["faces"]["b"]["content"] = {"url": "https://example.com"}
+
+    assert document.geometry_key(doc, "a") != document.geometry_key(doc, "b")
+
+
+def test_geometry_key_differs_on_border_thickness():
+    doc = document.new_doc()
+    key1 = document.geometry_key(doc, "a")
+    doc["border"]["thickness_mm"] = 2.0
+    key2 = document.geometry_key(doc, "a")
+    assert key1 != key2
