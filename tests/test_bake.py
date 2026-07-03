@@ -16,6 +16,7 @@ import bake
 import chip
 import document
 import regions
+from store import Store
 
 
 def _doc():
@@ -90,6 +91,28 @@ def test_border_merges_into_its_slot_part(tmp_path):
     a_parts = [p for p in summary["parts"] if p.startswith("A_")]
     # fg(0) + border(0) merge -> A_slot0; bg(1) stays its own part -> A_slot1
     assert set(a_parts) == {"A_slot0", "A_slot1"}
+
+
+def test_logo_face_bake_with_store(tmp_path, png_bytes):
+    # Logo faces need the asset store threaded all the way through bake_chip ->
+    # regions.face_regions -> inputs.image_regions. Two-color PNG, n_colors=2 ->
+    # regions img0/img1 (+ bg); assign distinct slots so each becomes its own part.
+    store = Store(str(tmp_path / "bake_test.db"))
+    sha = store.put_asset(png_bytes(), "image/png")
+
+    doc = _doc()
+    doc["faces"]["a"]["type"] = "logo"
+    doc["faces"]["a"]["content"] = {"asset": sha, "n_colors": 2}
+    doc["faces"]["a"]["colors"] = {"img0": 0, "img1": 2, "bg": 1}
+
+    out = str(tmp_path / "logo.3mf")
+    summary = bake.bake_chip(doc, out, store)
+
+    a_parts = {p for p in summary["parts"] if p.startswith("A_")}
+    # img0->0, img1->2, bg->1: all three slots become parts (+ B bg + Base elsewhere)
+    assert a_parts == {"A_slot0", "A_slot1", "A_slot2"}
+    assert chip.verify(out, n_parts=summary["count"])
+    assert all(m.is_watertight for m in _load_parts(out).values())
 
 
 def test_border_own_part_when_slot_unused_elsewhere(tmp_path):

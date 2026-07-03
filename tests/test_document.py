@@ -245,6 +245,16 @@ def test_clamp_transform_clamps_bounds():
     assert document.clamp_transform(0.0, 0.0, 0.001)["scale"] == 0.1
 
 
+# --- hex_to_rgb ---
+
+
+def test_hex_to_rgb():
+    assert document.hex_to_rgb("#000000") == (0, 0, 0)
+    assert document.hex_to_rgb("#FFD700") == (255, 215, 0)
+    assert document.hex_to_rgb("ffd700") == (255, 215, 0)  # no '#', lowercase
+    assert document.hex_to_rgb("#FfD700") == (255, 215, 0)  # mixed case
+
+
 # --- nearest_slot ---
 
 

@@ -798,12 +798,34 @@ def test_export_name_sanitized(client, store):
     assert "../" not in disp and "/" not in disp.split("filename=")[-1].split(".3mf")[0]
 
 
+def test_export_name_dots_only_falls_back(client, store):
+    # basename("..") is ".." — without the lstrip guard the download would be "...3mf"
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    for hostile in ("..", ".", ". . .", "...", "  .. "):
+        r = client.post(f"/chip/{cid}/export", data={"export_name": hostile})
+        assert r.status_code == 200, hostile
+        assert "chip.3mf" in r.headers["Content-Disposition"], hostile
+
+
+def test_export_name_leading_dots_stripped(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    r = client.post(f"/chip/{cid}/export", data={"export_name": "..hidden name"})
+    assert r.status_code == 200
+    assert "hidden name.3mf" in r.headers["Content-Disposition"]
+    assert "..hidden" not in r.headers["Content-Disposition"]
+
+
 def test_export_unknown_chip_404(client):
     r = client.post("/chip/999999/export", data={"export_name": "x"})
     assert r.status_code == 404
 
 
-def test_export_bad_content_returns_422(client, store, monkeypatch):
+def test_export_bake_failure_renders_full_page_422(client, store, monkeypatch):
+    # Export is a plain browser POST, so an error response replaces the whole document —
+    # it must carry the complete app shell (sidebar tabs + canvas), not a bare fragment,
+    # with the export panel open showing the inline <mark>.
     cid = _new_chip_id(store)
     _seed_qr(client, cid)
 
@@ -816,4 +838,11 @@ def test_export_bad_content_returns_422(client, store, monkeypatch):
     monkeypatch.setattr(bake_module, "bake_chip", fake_bake_chip)
     r = client.post(f"/chip/{cid}/export", data={"export_name": "broken"})
     assert r.status_code == 422
-    assert "<mark" in r.get_data(as_text=True)
+    body = r.get_data(as_text=True)
+    assert "<mark" in body and "A_slot0 region not watertight" in body
+    # full app shell present: sidebar tabs, canvas svg, base layout
+    assert "General" in body and "Side A" in body and "Side B" in body
+    assert "<svg" in body and 'id="canvas"' in body
+    assert 'id="sidebar-content"' in body
+    # export panel forced open so the error is visible without a click
+    assert 'id="export-panel"' in body and "open" in body.split('id="export-panel"')[1][:80]

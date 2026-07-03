@@ -58,9 +58,17 @@ def create_app(db_path="makerchips.db"):
         Shared with routes_face.py / routes_general.py via register(..., oob_canvas=...)."""
         return render_template("partials/canvas.html", **canvas_ctx(chip_id, doc, face, oob=True))
 
+    def full_page(chip_id, doc, face="a", **extra):
+        """Render the complete app shell (index.html), general tab active. Used by index
+        and by routes_export's error path — export is a plain browser POST (not htmx), so
+        a bake failure must answer with the whole page (inline <mark>, panel open), or the
+        user lands on a bare unstyled fragment with no sidebar/canvas."""
+        canvas = canvas_ctx(chip_id, doc, face, oob=False)
+        return render_template("index.html", doc=doc, active_tab="general", **canvas, **extra)
+
     render_side = routes_face.register(app, store, oob_canvas=oob_canvas)
     routes_general.register(app, store, oob_canvas=oob_canvas)
-    routes_export.register(app, store)
+    routes_export.register(app, store, full_page=full_page)
 
     # --- routes -------------------------------------------------------------------------
 
@@ -76,13 +84,7 @@ def create_app(db_path="makerchips.db"):
         else:
             chip_id = store.create_draft(document.new_doc())
             doc = store.get_chip(chip_id)
-        canvas = canvas_ctx(chip_id, doc, "a", oob=False)
-        return render_template(
-            "index.html",
-            doc=doc,
-            active_tab="general",
-            **canvas,
-        )
+        return full_page(chip_id, doc)
 
     @app.get("/chip/<int:chip_id>/tab/<name>")
     def tab(chip_id, name):

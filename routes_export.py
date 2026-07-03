@@ -1,14 +1,15 @@
 """
 routes_export.py — export route (TECH_SPEC §4, §8). Split out following the routes_face.py
-/ routes_general.py register pattern (Task 6): a plain `register(app, store)` call, no
+/ routes_general.py register pattern (Task 6): a plain `register(app, store, ...)` call, no
 blueprints. Bakes the two-face .3mf to a NamedTemporaryFile and streams it back via
 `send_file`; the temp file is deleted once the response has been sent (see the
 `after_this_request` note below), so nothing lingers on disk after the download completes.
 
-Error contract (TECH_SPEC §4): GeometryError/InputError during bake -> the export panel
-partial re-rendered with an inline <mark> and HTTP 422 (never a 500). Unknown chip -> 404.
-Export is a plain (non-htmx) form POST — htmx cannot drive a file download, so the browser
-handles the response's Content-Disposition itself.
+Error contract (TECH_SPEC §4): GeometryError/InputError during bake -> HTTP 422 with the
+FULL app page (general tab active, export panel open, inline <mark>) — never a 500, and
+never a bare fragment. Export is a plain (non-htmx) form POST because htmx cannot drive a
+file download; the flip side is that an error response replaces the whole browser document,
+so it must be the whole app shell, not just the panel partial. Unknown chip -> 404.
 
 Cleanup uses Flask's `after_this_request`, NOT `response.call_on_close` — `send_file` sets
 `direct_passthrough=True`, which (per werkzeug's Response.get_app_iter) bypasses the
@@ -23,7 +24,7 @@ import os
 import re
 import tempfile
 
-from flask import abort, after_this_request, render_template, request, send_file
+from flask import abort, after_this_request, request, send_file
 
 import bake
 import chip
@@ -34,16 +35,22 @@ _UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9 ._-]+")
 
 
 def _sanitize_filename(name):
-    """Strip path separators / control chars, collapse whitespace, cap length. Never
-    empty (caller falls back to the chip name before this runs; this is a last-resort
-    net in case the chip name itself is somehow blank)."""
+    """Strip path separators / control chars / leading dots, cap length. Never returns
+    empty or dot-only (".."/"." collapse to the "chip" fallback) — the caller falls back
+    to the chip name before this runs; this is the last-resort net for a blank or
+    hostile chip name."""
     name = os.path.basename(name)  # drop any path separators outright
-    name = _UNSAFE_CHARS.sub("", name).strip()
+    name = _UNSAFE_CHARS.sub("", name)
+    name = name.lstrip(". ").strip()  # no hidden-file names; ".."/"." collapse to empty
     name = name[:NAME_MAX_LEN].strip()
     return name or "chip"
 
 
-def register(app, store):
+def register(app, store, *, full_page):
+    """Wire up the export route. `full_page(chip_id, doc, **extra)` is app.py's complete
+    index.html render — the error path answers a plain browser POST, so it must return
+    the whole app shell, not a partial."""
+
     def load(chip_id):
         try:
             return store.get_chip(chip_id)
@@ -51,10 +58,9 @@ def register(app, store):
             abort(404)
 
     def render_export_error(chip_id, doc, message):
-        return (
-            render_template("partials/export_panel.html", chip_id=chip_id, doc=doc, error=message),
-            422,
-        )
+        # export_error (not `error`) so tab_general's own general-error slot stays quiet;
+        # export_panel.html opens itself (<details open>) when export_error is set.
+        return full_page(chip_id, doc, export_error=message), 422
 
     @app.post("/chip/<int:chip_id>/export")
     def export(chip_id):
@@ -70,7 +76,8 @@ def register(app, store):
         try:
             bake.bake_chip(doc, tmp_path, store)
         except (chip.GeometryError, InputError) as e:
-            os.unlink(tmp_path)
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_path)
             return render_export_error(chip_id, doc, str(e))
 
         @after_this_request

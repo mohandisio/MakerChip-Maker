@@ -21,13 +21,8 @@ deterministic order: face A slots ascending, then face B slots ascending, then B
 from shapely.affinity import scale as shapely_scale
 
 import chip
+import document
 import regions
-
-
-def _hex_to_rgb(hexcolor):
-    hexcolor = hexcolor.lstrip("#")
-    r, g, b = (int(hexcolor[j : j + 2], 16) for j in (0, 2, 4))
-    return (r, g, b)
 
 
 def _face_slot_geoms(doc, face, store):
@@ -53,7 +48,10 @@ def bake_chip(doc, out_path, store=None):
     Returns a summary dict: {"parts": [part_name, ...], "count": int}.
     Raises chip.GeometryError (part name in the message) if a merged part isn't watertight,
     inputs.InputError if a face's content is invalid.
+
+    Normalizes `doc` first — public entry point, so callers may pass old/partial docs.
     """
+    doc = document.normalize(doc)
     h_a = doc["heights"]["a"]
     h_b = doc["heights"]["b"]
     thick = chip.THICK
@@ -77,13 +75,13 @@ def bake_chip(doc, out_path, store=None):
             name = f"{face.upper()}_slot{slot}"
             if not mesh.is_watertight:
                 raise chip.GeometryError(f"{name} region not watertight")
-            parts.append((name, _hex_to_rgb(palette[slot]), mesh))
+            parts.append((name, document.hex_to_rgb(palette[slot]), mesh))
 
     base_mesh = chip.region(chip.disc(), *z_base)
     base_name = "Base"
     if not base_mesh.is_watertight:
         raise chip.GeometryError(f"{base_name} region not watertight")
-    parts.append((base_name, _hex_to_rgb(palette[doc["base_slot"]]), base_mesh))
+    parts.append((base_name, document.hex_to_rgb(palette[doc["base_slot"]]), base_mesh))
 
     chip._write_3mf(parts, out_path)
 

@@ -1,11 +1,14 @@
 {# Export panel (TECH_SPEC §4, §8): inline expandable <details> panel, zero JS. Export is
    a PLAIN form POST (no hx-post) -- htmx cannot drive a browser file download, so the
    Content-Disposition response has to be handled by the browser itself. Cancel just closes
-   the <details>. On error (422), this same partial re-renders with an inline <mark>. #}
-<details id="export-panel" class="export-panel">
+   the <details>. On bake error (422) the route re-renders the FULL page with export_error
+   set (a bare fragment would replace the whole browser document); the panel opens itself
+   so the <mark> is visible without a click. export_error, not `error`, so tab_general's
+   own general-error slot stays quiet. #}
+<details id="export-panel" class="export-panel" {% if export_error %}open{% endif %}>
   <summary>Export</summary>
 
-  {% if error %}<mark class="error">{{ error }}</mark>{% endif %}
+  {% if export_error %}<mark class="error">{{ export_error }}</mark>{% endif %}
 
   <form method="post" action="/chip/{{ chip_id }}/export">
     <label>Export name
