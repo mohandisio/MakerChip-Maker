@@ -74,6 +74,21 @@ class Store:
             raise KeyError(f"no chip with id {chip_id}")
         return document.normalize(json.loads(row[0]))
 
+    def get_chip_meta(self, chip_id):
+        """Row metadata not carried by the doc JSON itself (is_draft, name, updated).
+        Minimal accessor for /gallery load-copy semantics — deliberately NOT folded into
+        get_chip's contract (that stays "doc only")."""
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT is_draft, name, updated FROM chips WHERE id = ?", (chip_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+        if row is None:
+            raise KeyError(f"no chip with id {chip_id}")
+        return {"is_draft": row[0], "name": row[1], "updated": row[2]}
+
     def update_doc(self, chip_id, doc):
         conn = self._connect()
         try:

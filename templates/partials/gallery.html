@@ -1,0 +1,31 @@
+{# Gallery list (TECH_SPEC §4 GET /gallery): saved chips only (is_draft = 0), newest first.
+   Load is a PLAIN navigation link (not htmx) -- loading a gallery chip swaps the entire
+   editing session (new draft id, full page), so a normal <a href> is the right tool; htmx
+   would just complicate what a browser already does for free. Delete is an htmx POST that
+   swaps this whole list back in. #}
+<div id="gallery-list" {% if oob %}hx-swap-oob="true"{% endif %}>
+  {% if gallery %}
+  <table class="gallery-table">
+    <thead>
+      <tr><th>Name</th><th>Updated</th><th></th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for gid, name, updated in gallery %}
+      <tr>
+        <td>{{ name }}</td>
+        <td>{{ updated[:10] }}</td>
+        <td><a href="/?chip={{ gid }}" role="button" class="secondary">Load</a></td>
+        <td>
+          <button type="button" class="secondary delete-chip"
+                  hx-post="/chip/{{ gid }}/delete"
+                  hx-target="#gallery-list" hx-swap="outerHTML"
+                  hx-confirm="Delete {{ name }}?">Delete</button>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p><small>No saved chips yet — save the current chip to add it here.</small></p>
+  {% endif %}
+</div>

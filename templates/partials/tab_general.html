@@ -81,8 +81,25 @@
   {% include "partials/height_inputs.html" %}
 
   <fieldset>
-    <legend>Save / Export</legend>
-    <small>Gallery: later task.</small>
+    <legend>Save</legend>
+    <form hx-post="/chip/{{ chip_id }}/save" hx-target="#save-result" hx-swap="outerHTML">
+      <label>Save as
+        <input type="text" name="name" value="{{ doc.name }}" maxlength="100" />
+      </label>
+      <button type="submit">Save to gallery</button>
+    </form>
+    <div id="save-result"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Gallery</legend>
+    <div hx-get="/gallery" hx-trigger="load" hx-target="this" hx-swap="innerHTML">
+      <p><small>Loading…</small></p>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Export</legend>
     {% include "partials/export_panel.html" %}
   </fieldset>
 </article>

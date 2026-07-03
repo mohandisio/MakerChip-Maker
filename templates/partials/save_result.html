@@ -1,0 +1,13 @@
+{# Save confirmation (TECH_SPEC §4 POST /chip/<id>/save): inline "Saved" note, plus an
+   OOB swap of the single #gallery-list node (owned by gallery.html, lazy-loaded into the
+   Gallery fieldset) so the new/updated row is visible immediately without a second round
+   trip. oob=true makes gallery.html put hx-swap-oob on its OWN root element -- a wrapper
+   div here wouldn't work, htmx OOB matching keys off the swapped element's own id. #}
+<div id="save-result">
+  {% if error %}
+  <mark class="error">{{ error }}</mark>
+  {% else %}
+  <mark>Saved as "{{ name }}"</mark>
+  {% endif %}
+</div>
+{% with oob = true %}{% include "partials/gallery.html" %}{% endwith %}

@@ -156,3 +156,29 @@ def test_put_asset_get_asset_roundtrip(db):
 def test_get_asset_missing_raises_keyerror(db):
     with pytest.raises(KeyError):
         db.get_asset("deadbeef")
+
+
+def test_get_chip_meta_draft(db):
+    doc = document.new_doc()
+    chip_id = db.create_draft(doc)
+
+    meta = db.get_chip_meta(chip_id)
+
+    assert meta["is_draft"] == 1
+    assert meta["name"] == doc["name"]
+
+
+def test_get_chip_meta_saved(db):
+    doc = document.new_doc()
+    chip_id = db.create_draft(doc)
+    db.save_to_gallery(chip_id, "gallery chip")
+
+    meta = db.get_chip_meta(chip_id)
+
+    assert meta["is_draft"] == 0
+    assert meta["name"] == "gallery chip"
+
+
+def test_get_chip_meta_missing_raises_keyerror(db):
+    with pytest.raises(KeyError):
+        db.get_chip_meta(999)

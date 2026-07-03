@@ -1,9 +1,16 @@
 """
 app.py — Flask app factory + core routes (TECH_SPEC §2, §4). No geometry logic here.
 Face-scoped routes live in routes_face.py, general-tab/palette routes in
-routes_general.py (split out once app.py crossed ~430 lines, Task 6); both are
-registered via a plain `register(app, store, oob_canvas=...)` call — least-magic
-structure, no blueprints/DI framework needed for a single-user local app.
+routes_general.py (split out once app.py crossed ~430 lines, Task 6), save/gallery
+routes in routes_gallery.py (Task 8); all registered via a plain
+`register(app, store, oob_canvas=...)` call — least-magic structure, no
+blueprints/DI framework needed for a single-user local app.
+
+Gallery load-copy semantics live here, in the index route, not in routes_gallery.py:
+loading a saved (is_draft=0) chip creates a new draft seeded with its doc and redirects
+to it, so editing a gallery chip never mutates the saved row (every UI mutation
+autopersists). Drafts (is_draft=1) keep loading in place, unchanged. See the index()
+docstring below for the "why here, not a separate /load route" reasoning.
 
 Every mutation is an HTMX form POST: update the chip doc in SQLite, re-render the affected
 partial (+ OOB canvas swap for geometry/color changes). The server is authoritative; the
@@ -16,12 +23,13 @@ with an inline <mark> and HTTP 422 (never a 500). Missing chip id -> 404; bad fa
 -> 404.
 """
 
-from flask import Flask, abort, render_template, request
+from flask import Flask, abort, redirect, render_template, request, url_for
 
 import document
 import regions
 import routes_export
 import routes_face
+import routes_gallery
 import routes_general
 import svgrender
 from inputs import InputError
@@ -69,6 +77,7 @@ def create_app(db_path="makerchips.db"):
     render_side = routes_face.register(app, store, oob_canvas=oob_canvas)
     routes_general.register(app, store, oob_canvas=oob_canvas)
     routes_export.register(app, store, full_page=full_page)
+    routes_gallery.register(app, store)
 
     # --- routes -------------------------------------------------------------------------
 
@@ -81,6 +90,21 @@ def create_app(db_path="makerchips.db"):
             except ValueError:
                 abort(404)
             doc = load(chip_id)
+            # Load-copy semantics (TECH_SPEC §4, §9 step 7): a saved gallery chip
+            # (is_draft=0) opens as a NEW draft seeded with its doc, never in place —
+            # every UI mutation autopersists, so editing the gallery row directly would
+            # silently corrupt the saved version. Drafts (is_draft=1) keep loading as-is
+            # (current/unchanged behavior). Kept here rather than a separate /load route:
+            # index already owns "resolve ?chip= to the doc to show", and a redirect is
+            # the natural way to hand the browser a new URL for the new draft id.
+            try:
+                meta = store.get_chip_meta(chip_id)
+            except KeyError:
+                abort(404)
+            if not meta["is_draft"]:
+                chip_id = store.create_draft(doc)
+                doc = store.get_chip(chip_id)
+                return redirect(url_for("index", chip=chip_id))
         else:
             chip_id = store.create_draft(document.new_doc())
             doc = store.get_chip(chip_id)
