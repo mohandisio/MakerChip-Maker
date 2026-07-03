@@ -492,9 +492,39 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   PASS, baked with final code) in Bambu Studio.** Physical print optional per Stage 1-3
   pattern. Lesson recorded: subagent reported a demo artifact that didn't exist on disk —
   spec reviewer caught it; verify artifacts before trusting reports.
-- **Remaining**: Task 8 save/gallery + final whole-implementation review. Specs in the
-  plan file; TECH_SPEC.md unchanged/authoritative. **USER DIRECTIVE: stopped after Task 7
-  by request — do not start Task 8 without user go-ahead.**
-  Session-limit lesson: two subagents died mid-task on limits (first Task-2 attempt; Task-3
-  fix round) — both times recovery = check `git status`/`git log` for uncommitted work,
-  verify inline, commit or re-dispatch. Suite + tree state always recorded here before stop.
+- **Task 8 DONE** (`80012e7`, 159 tests green): save/gallery, the last Stage 4 feature
+  task. New `routes_gallery.py` (register pattern): `POST /chip/<id>/save` (name field
+  optional, falls back to doc name, syncs doc+column), `GET /gallery` (saved-only list,
+  friendly empty state), `POST /chip/<id>/delete`. **Load-copy semantics decided: inline
+  in app.py's index route**, not a separate `/load` route — index already owns "resolve
+  `?chip=` to a doc," and a redirect is the natural way to hand back a new draft id.
+  Loading a saved (`is_draft=0`) chip creates a NEW draft seeded with its doc and 302s to
+  `/?chip=<new_id>`; drafts (`is_draft=1`) keep loading in place, unchanged. Rationale:
+  every UI mutation autopersists, so editing a gallery row in place would silently
+  corrupt the saved version — Save again is the deliberate re-save action.
+  **store.py accessor decision**: added minimal `get_chip_meta(chip_id)` returning
+  `{is_draft, name, updated}` — kept OUT of `get_chip`'s contract (stays doc-only) since
+  the load-copy check needs row metadata the doc JSON doesn't carry.
+  **UI**: `tab_general.html` Save/Gallery placeholders replaced — Save form posts to
+  `#save-result` (outerHTML); Gallery lazy-loads via `hx-get="/gallery" hx-trigger="load"`
+  into the fieldset. **Bug caught in live verification, fixed before commit**: initial
+  `save_result.html` inlined a second copy of `gallery.html`, producing two DOM nodes
+  with `id="gallery-list"` (one from the lazy-loaded fieldset, one from the save
+  response) — htmx OOB matching keys off the swapped element's own id, so a wrapper div
+  didn't fix it. Fix: `gallery.html` takes an `oob` flag and puts `hx-swap-oob="true"` on
+  its OWN root only when rendered from the save path; delete/GET-gallery render without
+  it (they already target `#gallery-list` outerHTML directly). Verified live (curl +
+  browser): save → single `#gallery-list` node, correct OOB swap; load of a saved chip →
+  302 to a new draft id, original untouched; delete of a saved chip whose copy is open →
+  copy survives (separate draft row by construction).
+  Tests: 3 store (`get_chip_meta`) + 14 gallery (save/list/delete, empty state, **§9 step 7
+  round-trip identity gate**: doc built via routes (qr A + text B + border + heights +
+  palette) → save → load-copy → `document.normalize` equality; load-copy edit isolation;
+  delete-while-editing-a-copy safety; 404s for unknown chip on save/delete). Constraint
+  file list honored — no edits to regions.py/svgrender.py/inputs.py/validate.py/chip.py/
+  bake.py/stage3.py/document.py/routes_face.py/routes_export.py.
+- **Remaining**: final whole-implementation review (last item in the Stage 4 plan file).
+  All 9 build-order tasks (TECH_SPEC §9) now done. TECH_SPEC.md unchanged/authoritative.
+  Session-limit lesson (carried forward): two subagents died mid-task on limits earlier
+  in Stage 4 — recovery = check `git status`/`git log` for uncommitted work, verify
+  inline, commit or re-dispatch. Suite + tree state always recorded here before stop.
