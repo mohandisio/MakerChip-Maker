@@ -399,7 +399,7 @@ auto-repair + warn, don't hard-fail.
 - Artifacts: `chip.py`, `inputs.py`, `validate.py`, `stage3.py`, `stage3_output.3mf`,
   `test_logo.png`.
 
-### Stage 4 progress (updated 2026-07-02) — Tasks 0-5 of 9 DONE
+### Stage 4 progress (updated 2026-07-02) — Tasks 0-6 of 9 DONE
 Execution: subagent-driven per plan file (path above). Model floor for subagents:
 opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
 - **Task 0 DONE** (`5f4f6c2`): initial baseline commit of Stage 1-3 state. Spike artifacts
@@ -459,16 +459,25 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   `GET /asset/<sha>`. Accepted tradeoff (why-commented in app.py): logo upload runs
   image_regions twice (suggestions pre-call + cache-miss render) — color data stays out of
   the palette-agnostic seam. tests/conftest.py now owns the shared PNG fixture.
-- **Task 6 NOT DONE — first attempt died on session limit mid-TDD** (same failure mode as
-  Task 2 attempt 1 / Task 3 fix round). Leftover: its step-1 failing tests parked as
-  **`archive/task6-draft-tests.patch`** (197-line diff against tests/test_app.py — apply
-  with `git apply archive/task6-draft-tests.patch` or rewrite; covers palette add/remove/
-  orphan-warning routes at least). No implementation, nothing committed; tests/test_app.py
-  restored to HEAD; suite green (96). **Re-dispatch Task 6 from the plan file.** Reviewer
-  checkpoint stands: app.py at 337 lines vs ~300 target; split if Task 6 pushes near 430.
-- **Remaining after Task 6**: Task 7 bake.py two-face export (Bambu slice gate; reuse
-  document.clamp_transform), Task 8 save/gallery + final review. Specs per task in the
-  plan file; TECH_SPEC.md unchanged/authoritative.
+- **Task 6 DONE** (`3f62b6b` + follow-ups `ba4669a`, 122 tests green; spec review passed —
+  route-split verified byte-identical relocation, all routes live-smoked; quality APPROVED,
+  follow-ups applied: docstring corrected — only border OOBs the canvas, base_slot/heights
+  are bake-only — plus base_slot-no-OOB and field-independence tests): General tab complete.
+  `/general` multi-field route (name w/ 100-char truncate + `#chip-name` topbar OOB; border
+  thickness clamp [0,8] + slot, OOB canvas for active face; heights via solve_heights →
+  `height_inputs.html`, middle derived never stored; base_slot). `/palette` gained
+  action=add/remove with orphan-remap warnings rendered as `<mark>`. **App split at the
+  length checkpoint**: app.py 110 lines (factory + index/tab + shared helpers),
+  `routes_face.py` 227 (pure relocation), `routes_general.py` 162 (new logic) — plain
+  `register(app, store, oob_canvas=...)` functions, no blueprints; routes_face.register
+  returns render_side (sole InputError-catch owner). store.update_doc already synced
+  chips.name column (regression test added). Attempt 1 died on session limit mid-TDD;
+  attempt 2 clean. (Draft patch deleted, superseded.)
+- **Remaining**: Task 7 bake.py two-face export (Bambu slice gate; reuse
+  document.clamp_transform; /export naturally lands as routes_export.py per the register
+  pattern), Task 8 save/gallery + final review. Specs per task in the plan file;
+  TECH_SPEC.md unchanged/authoritative. **USER DIRECTIVE: stopped after Task 6 by request
+  — do not start Task 7 without user go-ahead.**
   Session-limit lesson: two subagents died mid-task on limits (first Task-2 attempt; Task-3
   fix round) — both times recovery = check `git status`/`git log` for uncommitted work,
   verify inline, commit or re-dispatch. Suite + tree state always recorded here before stop.
