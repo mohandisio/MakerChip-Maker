@@ -12,7 +12,7 @@ gallery-CRUD concern — routes_gallery.py stays about save/list/delete only.
 
 from flask import abort, render_template, request
 
-NAME_MAX_LEN = 100
+from document import NAME_MAX_LEN
 
 
 def register(app, store):
@@ -33,7 +33,7 @@ def register(app, store):
         name = (request.form.get("name") or "").strip()
         if not name:
             name = doc["name"]
-        name = name[:NAME_MAX_LEN]
+        name = name[:NAME_MAX_LEN]  # silently truncate, same convention as /general
 
         if doc["name"] != name:
             doc["name"] = name

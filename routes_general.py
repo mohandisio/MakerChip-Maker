@@ -13,7 +13,7 @@ import document
 FACES = ("a", "b")
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
-NAME_MAX_LEN = 100
+NAME_MAX_LEN = document.NAME_MAX_LEN
 BORDER_THICKNESS_MIN, BORDER_THICKNESS_MAX = 0.0, 8.0
 NEW_SLOT_DEFAULT_COLOR = "#FF0000"  # fixed default for /palette action=add; user recolors after
 

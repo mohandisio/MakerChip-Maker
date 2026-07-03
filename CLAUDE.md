@@ -245,7 +245,9 @@ Build order + task specs: `~/.claude/plans/given-our-current-tech-spec-md-tender
 ### Stage 5 — Quality + UX tuning
 Goal: iterate the UX toward what the user actually wants (canvas feel, region-assignment
 flow, defaults), harden edge cases, Bambu+Orca validation pass. Candidates: 3D thumbnail,
-border decoration, 8-color toggle, SVG logo input.
+border decoration, 8-color toggle, SVG logo input, abandoned-draft GC (every gallery Load
+forks a draft row; no cleanup path — noted by Task 8 review), deep links (?chip=X&tab=b —
+load-copy redirect currently drops extra query params, commented in app.py).
 Success: daily-drivable tool; UX validated by real use, not spec.
 NOT a goal: hosting/deploy — distant enhancement only (would be a container + Linux-host
 exercise; app is plain WSGI + SQLite, needs no code changes, so deferring costs nothing).

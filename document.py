@@ -19,6 +19,8 @@ FACE_MIN, FACE_MAX, MIDDLE_MIN, THICK = 0.4, 1.0, 0.6, 3.0
 
 XY_LIMIT, SCALE_MIN, SCALE_MAX = 25.0, 0.1, 3.0  # direct-manipulation transform bounds
 
+NAME_MAX_LEN = 100  # chip/export name cap (silent truncate; keeps topbar + filenames sane)
+
 
 def _default_face():
     return {

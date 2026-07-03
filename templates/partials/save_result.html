@@ -4,10 +4,6 @@
    trip. oob=true makes gallery.html put hx-swap-oob on its OWN root element -- a wrapper
    div here wouldn't work, htmx OOB matching keys off the swapped element's own id. #}
 <div id="save-result">
-  {% if error %}
-  <mark class="error">{{ error }}</mark>
-  {% else %}
   <mark>Saved as "{{ name }}"</mark>
-  {% endif %}
 </div>
 {% with oob = true %}{% include "partials/gallery.html" %}{% endwith %}

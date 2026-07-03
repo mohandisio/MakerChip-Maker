@@ -28,9 +28,9 @@ from flask import abort, after_this_request, request, send_file
 
 import bake
 import chip
+from document import NAME_MAX_LEN
 from inputs import InputError
 
-NAME_MAX_LEN = 100
 _UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9 ._-]+")
 
 

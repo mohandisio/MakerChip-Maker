@@ -104,6 +104,8 @@ def create_app(db_path="makerchips.db"):
             if not meta["is_draft"]:
                 chip_id = store.create_draft(doc)
                 doc = store.get_chip(chip_id)
+                # only ?chip= survives the redirect — intentional; nothing links here
+                # with extra params (revisit if Stage 5 adds deep links like &tab=b)
                 return redirect(url_for("index", chip=chip_id))
         else:
             chip_id = store.create_draft(document.new_doc())
