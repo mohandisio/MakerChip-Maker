@@ -235,7 +235,7 @@ shared `chip.bake()`; holes work (text counters, image holes); blank/degenerate 
 with clean messages. See Stage 3 result in Research Log. (Physical print of each = optional user
 gate, same pattern as Stages 1-2.)
 
-### Stage 4 — Web app — IN PROGRESS (see Stage 4 progress in Research Log)
+### Stage 4 — Web app — DONE ✅ (all 9 tasks, final review verdict: SHIP)
 Goal: Flask + HTMX + PicoCSS, two-face workflow, color-assignment UI, JSON/SQLite
 save-load, server-rendered SVG preview (three.js dropped for alpha — TECH_SPEC).
 Success: design both faces in browser, save, reload, export.
@@ -401,7 +401,7 @@ auto-repair + warn, don't hard-fail.
 - Artifacts: `chip.py`, `inputs.py`, `validate.py`, `stage3.py`, `stage3_output.3mf`,
   `test_logo.png`.
 
-### Stage 4 progress (updated 2026-07-03) — Tasks 0-7 of 9 DONE (Task 7 = user slice gate open)
+### Stage 4 progress (updated 2026-07-03) — ALL 9 TASKS DONE, final review verdict SHIP
 Execution: subagent-driven per plan file (path above). Model floor for subagents:
 opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
 - **Task 0 DONE** (`5f4f6c2`): initial baseline commit of Stage 1-3 state. Spike artifacts
@@ -525,8 +525,24 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   delete-while-editing-a-copy safety; 404s for unknown chip on save/delete). Constraint
   file list honored — no edits to regions.py/svgrender.py/inputs.py/validate.py/chip.py/
   bake.py/stage3.py/document.py/routes_face.py/routes_export.py.
-- **Remaining**: final whole-implementation review (last item in the Stage 4 plan file).
-  All 9 build-order tasks (TECH_SPEC §9) now done. TECH_SPEC.md unchanged/authoritative.
-  Session-limit lesson (carried forward): two subagents died mid-task on limits earlier
-  in Stage 4 — recovery = check `git status`/`git log` for uncommitted work, verify
-  inline, commit or re-dispatch. Suite + tree state always recorded here before stop.
+  Task 8 reviews: spec passed (round-trip gate genuine, copy isolation proven via routes,
+  no OOB duplicate scenario, live smoke incl. delete-while-editing); quality APPROVED with
+  4 minors → polish `c02b33e` (dead error branch removed from save_result, redirect
+  param-drop why-comment, `NAME_MAX_LEN` single-sourced in document.py, draft-GC +
+  deep-link seams recorded under Stage 5 candidates).
+- **FINAL WHOLE-IMPLEMENTATION REVIEW (2026-07-03): verdict SHIP.** Spec-coverage sweep
+  complete — all §4 routes, §5 rules, §6 invariants, §7 schema, §8 bake verified, zero
+  gaps (one justified non-spec addition: /chip/<id>/delete). 159 tests + all three stage3
+  CLI types PASS + ruff clean. Scripted live E2E of the full UX happy path (design both
+  faces → save → gallery → load-copy 302 → export copy as valid 3MF → delete original →
+  copy still exports) — every step passed, zero 500s under error fuzzing. Invariants
+  confirmed: recolor-never-regenerates, mirror only in bake.py, preview≡bake transform
+  numbers. Stage 5 recommendations (ranked): 1) draft GC (every load/visit creates an
+  is_draft row, no cleanup), 2) gallery refetch-per-render note, 3) full_page/oob_canvas
+  closure-plumbing → real seam if a 5th cross-cutting concern appears, 4) deep links,
+  5) retire stale requirements.txt (pyproject/uv.lock own deps).
+  **Still open (user's manual step): slice `two_face_demo.3mf` in Bambu Studio** —
+  Task 7 gate; physical print optional per Stage 1-3 pattern.
+  Session-limit lesson (carried forward): subagents can die mid-task on limits —
+  recovery = check `git status`/`git log` for uncommitted work, verify inline, commit
+  or re-dispatch. Suite + tree state always recorded here before stop.
