@@ -23,8 +23,6 @@ from shapely.affinity import scale as shapely_scale
 import chip
 import regions
 
-FACES = ("a", "b")
-
 
 def _hex_to_rgb(hexcolor):
     hexcolor = hexcolor.lstrip("#")
