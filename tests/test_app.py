@@ -487,3 +487,223 @@ def test_canvas_has_transform_data_attrs(client, store):
     assert 'data-x="0.0"' in body
     assert 'data-y="0.0"' in body
     assert 'data-scale="1.0"' in body
+
+
+# --- /general: name, border, heights, base_slot (Task 6) -----------------------------
+
+
+def test_general_name_update_persists_and_oob_chip_name(client, store):
+    cid = _new_chip_id(store)
+    r = client.post(f"/chip/{cid}/general", data={"name": "My Chip"})
+    assert r.status_code == 200
+    assert store.get_chip(cid)["name"] == "My Chip"
+    body = r.get_data(as_text=True)
+    assert 'id="chip-name"' in body
+    assert "My Chip" in body
+
+
+def test_general_name_syncs_to_chips_name_column(client, store, app):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/general", data={"name": "Column Sync"})
+    import sqlite3
+
+    conn = sqlite3.connect(app.config["DB_PATH"])
+    row = conn.execute("SELECT name FROM chips WHERE id = ?", (cid,)).fetchone()
+    conn.close()
+    assert row[0] == "Column Sync"
+
+
+def test_general_name_empty_after_strip_422(client, store):
+    cid = _new_chip_id(store)
+    before = store.get_chip(cid)["name"]
+    r = client.post(f"/chip/{cid}/general", data={"name": "   "})
+    assert r.status_code == 422
+    assert "<mark" in r.get_data(as_text=True)
+    assert store.get_chip(cid)["name"] == before
+
+
+def test_general_name_truncated_to_100_chars(client, store):
+    cid = _new_chip_id(store)
+    long_name = "x" * 150
+    client.post(f"/chip/{cid}/general", data={"name": long_name})
+    assert len(store.get_chip(cid)["name"]) == 100
+
+
+def test_general_border_thickness_updates_doc_and_oob_canvas(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={"name": "my chip", "border_thickness": "2.0", "border_slot": "0", "face": "a"},
+    )
+    assert r.status_code == 200
+    assert store.get_chip(cid)["border"]["thickness_mm"] == 2.0
+    body = r.get_data(as_text=True)
+    assert 'data-region="border"' in body
+
+
+def test_general_border_slot_out_of_range_422(client, store):
+    cid = _new_chip_id(store)
+    before = store.get_chip(cid)["border"]
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={"name": "my chip", "border_thickness": "1.0", "border_slot": "99", "face": "a"},
+    )
+    assert r.status_code == 422
+    assert store.get_chip(cid)["border"] == before
+
+
+def test_general_border_thickness_clamped(client, store):
+    cid = _new_chip_id(store)
+    client.post(
+        f"/chip/{cid}/general",
+        data={"name": "my chip", "border_thickness": "99", "border_slot": "0", "face": "a"},
+    )
+    assert store.get_chip(cid)["border"]["thickness_mm"] == 8.0
+
+
+def test_general_border_thickness_non_numeric_422(client, store):
+    cid = _new_chip_id(store)
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={"name": "my chip", "border_thickness": "abc", "border_slot": "0", "face": "a"},
+    )
+    assert r.status_code == 422
+
+
+def test_general_border_face_b_oob_canvas_is_face_b(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid, f="b")
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={"name": "my chip", "border_thickness": "1.5", "border_slot": "0", "face": "b"},
+    )
+    body = r.get_data(as_text=True)
+    assert 'data-face="b"' in body
+
+
+def test_general_heights_edit_a_sum_invariant(client, store):
+    cid = _new_chip_id(store)
+    r = client.post(f"/chip/{cid}/general", data={"name": "my chip", "edited": "a", "a": "1.0"})
+    assert r.status_code == 200
+    doc = store.get_chip(cid)
+    assert doc["heights"]["a"] == 1.0
+    total = doc["heights"]["a"] + doc["heights"]["b"] + document.middle(doc["heights"])
+    assert round(total, 2) == 3.0
+
+
+def test_general_heights_edit_middle_adjusts_both_faces(client, store):
+    cid = _new_chip_id(store)
+    r = client.post(
+        f"/chip/{cid}/general", data={"name": "my chip", "edited": "middle", "middle": "2.4"}
+    )
+    assert r.status_code == 200
+    doc = store.get_chip(cid)
+    # middle=2.4 clamps to 2.2 (face floor 0.4 each side); a and b split the remaining
+    # 0.8mm evenly since current a==b==0.6 (see document.solve_heights ratio logic)
+    assert doc["heights"] == {"a": 0.4, "b": 0.4}
+    assert round(doc["heights"]["a"] + doc["heights"]["b"], 2) == 0.8
+
+
+def test_general_heights_no_canvas_oob(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    r = client.post(f"/chip/{cid}/general", data={"name": "my chip", "edited": "a", "a": "1.0"})
+    body = r.get_data(as_text=True)
+    assert 'id="canvas-wrap"' not in body
+
+
+def test_general_heights_non_numeric_422(client, store):
+    cid = _new_chip_id(store)
+    r = client.post(f"/chip/{cid}/general", data={"name": "my chip", "edited": "a", "a": "nope"})
+    assert r.status_code == 422
+
+
+def test_general_heights_middle_not_stored(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/general", data={"name": "my chip", "edited": "b", "b": "0.8"})
+    doc = store.get_chip(cid)
+    assert "middle" not in doc["heights"]
+
+
+def test_general_base_slot_updates(client, store):
+    cid = _new_chip_id(store)
+    r = client.post(f"/chip/{cid}/general", data={"name": "my chip", "base_slot": "2"})
+    assert r.status_code == 200
+    assert store.get_chip(cid)["base_slot"] == 2
+
+
+def test_general_base_slot_out_of_range_422(client, store):
+    cid = _new_chip_id(store)
+    before = store.get_chip(cid)["base_slot"]
+    r = client.post(f"/chip/{cid}/general", data={"name": "my chip", "base_slot": "99"})
+    assert r.status_code == 422
+    assert store.get_chip(cid)["base_slot"] == before
+
+
+def test_general_missing_chip_404(client):
+    r = client.post("/chip/999999/general", data={"name": "x"})
+    assert r.status_code == 404
+
+
+# --- /palette: add/remove slots (Task 6) ----------------------------------------------
+
+
+def test_palette_add_slot(client, store):
+    cid = _new_chip_id(store)
+    r = client.post(f"/chip/{cid}/palette", data={"action": "add"})
+    assert r.status_code == 200
+    assert len(store.get_chip(cid)["palette"]) == 5
+    body = r.get_data(as_text=True)
+    assert body.count("palette-slot") >= 5
+
+
+def test_palette_add_slot_beyond_max_422(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/palette", data={"action": "add"})
+    before = store.get_chip(cid)["palette"]
+    r = client.post(f"/chip/{cid}/palette", data={"action": "add"})
+    assert r.status_code == 422
+    assert store.get_chip(cid)["palette"] == before
+
+
+def test_palette_remove_slot_with_orphan_warns(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    doc = store.get_chip(cid)
+    doc = document.add_slot(doc, "#00FF00")  # 5 slots, index 4 new
+    doc["faces"]["a"]["colors"]["fg"] = 4
+    store.update_doc(cid, doc)
+    r = client.post(f"/chip/{cid}/palette", data={"action": "remove", "index": "4", "face": "a"})
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert "<mark" in body
+    new_doc = store.get_chip(cid)
+    assert new_doc["faces"]["a"]["colors"]["fg"] == 0
+    assert len(new_doc["palette"]) == 4
+
+
+def test_palette_remove_slot_at_min_422(client, store):
+    cid = _new_chip_id(store)
+    before = store.get_chip(cid)["palette"]
+    r = client.post(f"/chip/{cid}/palette", data={"action": "remove", "index": "0"})
+    assert r.status_code == 422
+    assert store.get_chip(cid)["palette"] == before
+
+
+def test_palette_remove_slot_oob_canvas_active_face(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid, f="b")
+    client.post(f"/chip/{cid}/palette", data={"action": "add"})
+    r = client.post(f"/chip/{cid}/palette", data={"action": "remove", "index": "4", "face": "b"})
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert 'data-face="b"' in body
+
+
+def test_palette_add_then_remove_still_edits_colors(client, store):
+    # existing slot_<i> hex-edit behavior unaffected by add/remove handling
+    cid = _new_chip_id(store)
+    r = client.post(f"/chip/{cid}/palette", data={"slot_0": "#123456"})
+    assert r.status_code == 200
+    assert store.get_chip(cid)["palette"][0] == "#123456"

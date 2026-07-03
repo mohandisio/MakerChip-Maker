@@ -1,14 +1,19 @@
-{# General tab. This task: chip name (display only) + palette editor (per-slot color input,
-   posts to /palette on change). Heights / border / save / export are disabled placeholders
-   for later tasks. #}
+{# General tab: chip name, palette editor (add/remove/edit), border, height distribution,
+   base_slot. Each control group posts only its own fields to the route(s) below — the
+   /general route only touches keys present in the submitted form, so e.g. editing heights
+   never clobbers name/border and vice versa. #}
 <article class="tab-general">
   <header>General</header>
 
   {% if error %}<mark class="error">{{ error }}</mark>{% endif %}
+  {% for w in warnings %}<mark class="warning">{{ w }}</mark>{% endfor %}
 
-  <label>Chip name
-    <input type="text" value="{{ doc.name }}" disabled />
-  </label>
+  <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+        hx-target="#sidebar-content" hx-include="#palette-face">
+    <label>Chip name
+      <input type="text" name="name" value="{{ doc.name }}" maxlength="100" />
+    </label>
+  </form>
 
   <fieldset>
     <legend>Filament palette</legend>
@@ -19,21 +24,61 @@
         <input type="color" value="{{ hex }}" name="slot_{{ loop.index0 }}"
                hx-post="/chip/{{ chip_id }}/palette" hx-trigger="change"
                hx-include="#palette-face" hx-target="#sidebar-content" />
+        {% if doc.palette|length > 4 %}
+        <button type="button" class="remove-slot"
+                hx-post="/chip/{{ chip_id }}/palette"
+                hx-vals='{"action": "remove", "index": "{{ loop.index0 }}"}'
+                hx-include="#palette-face" hx-target="#sidebar-content"
+                title="Remove slot {{ loop.index0 }}">&times;</button>
+        {% endif %}
       </label>
       {% endfor %}
+      {% if doc.palette|length < 5 %}
+      <button type="button" class="add-slot"
+              hx-post="/chip/{{ chip_id }}/palette"
+              hx-vals='{"action": "add"}'
+              hx-include="#palette-face" hx-target="#sidebar-content">+ Add color</button>
+      {% endif %}
     </div>
-    <small>Add/remove slots lands in a later task.</small>
   </fieldset>
 
-  <fieldset disabled>
+  <fieldset>
     <legend>Border</legend>
-    <small>Border color + thickness: later task.</small>
+    <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+          hx-target="#sidebar-content" hx-include="#palette-face">
+      <label>Thickness mm
+        <input type="number" name="border_thickness" step="0.5" min="0" max="8"
+               value="{{ doc.border.thickness_mm }}" />
+      </label>
+      <label>Color
+        <select name="border_slot">
+          {% for hex in doc.palette %}
+          <option value="{{ loop.index0 }}" {{ 'selected' if loop.index0 == doc.border.slot }}>
+            slot {{ loop.index0 }} ({{ hex }})
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+    </form>
   </fieldset>
 
-  <fieldset disabled>
-    <legend>Height distribution</legend>
-    <small>A / B / Middle sliders: later task.</small>
+  <fieldset>
+    <legend>Base color</legend>
+    <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+          hx-target="#sidebar-content" hx-include="#palette-face">
+      <label>Middle body slot
+        <select name="base_slot">
+          {% for hex in doc.palette %}
+          <option value="{{ loop.index0 }}" {{ 'selected' if loop.index0 == doc.base_slot }}>
+            slot {{ loop.index0 }} ({{ hex }})
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+    </form>
   </fieldset>
+
+  {% include "partials/height_inputs.html" %}
 
   <fieldset disabled>
     <legend>Save / Export</legend>

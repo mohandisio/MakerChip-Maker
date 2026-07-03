@@ -1,0 +1,28 @@
+{# Height solver inputs: Side A / Middle / Side B, linked via document.solve_heights.
+   Heights are bake-only (TECH_SPEC §2) -- no canvas OOB on this partial or its route.
+   Each input posts `edited` + its own value; the solved doc supplies all three values back. #}
+{% set h = doc.heights %}
+<div id="height-inputs">
+  <fieldset>
+    <legend>Height distribution</legend>
+    <label>Side A mm
+      <input type="number" name="a" step="0.1" min="0.4" max="1.0" value="{{ h.a }}"
+             hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+             hx-vals='{"edited": "a"}'
+             hx-target="#height-inputs" hx-swap="outerHTML" />
+    </label>
+    <label>Middle mm
+      <input type="number" name="middle" step="0.1" min="0.6" max="2.2"
+             value="{{ '%.2f'|format(middle(h)) }}"
+             hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+             hx-vals='{"edited": "middle"}'
+             hx-target="#height-inputs" hx-swap="outerHTML" />
+    </label>
+    <label>Side B mm
+      <input type="number" name="b" step="0.1" min="0.4" max="1.0" value="{{ h.b }}"
+             hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+             hx-vals='{"edited": "b"}'
+             hx-target="#height-inputs" hx-swap="outerHTML" />
+    </label>
+  </fieldset>
+</div>

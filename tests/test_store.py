@@ -44,6 +44,23 @@ def test_update_doc_persists(db):
     assert before != after
 
 
+def test_update_doc_syncs_name_column(db):
+    # chips.name is a denormalized mirror of doc["name"] (used by /gallery listing without
+    # a JSON parse); update_doc must keep it in sync on every write, not just create_draft.
+    doc = document.new_doc()
+    chip_id = db.create_draft(doc)
+
+    doc["name"] = "column synced"
+    db.update_doc(chip_id, doc)
+
+    import sqlite3
+
+    conn = sqlite3.connect(db.path)
+    row = conn.execute("SELECT name FROM chips WHERE id = ?", (chip_id,)).fetchone()
+    conn.close()
+    assert row[0] == "column synced"
+
+
 def test_update_doc_bumps_updated_timestamp(db):
     doc = document.new_doc()
     chip_id = db.create_draft(doc)
