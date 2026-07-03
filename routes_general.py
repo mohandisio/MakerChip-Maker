@@ -49,9 +49,8 @@ def register(app, store, *, oob_canvas):
         """One route for all General-tab fields (name, border, heights, base_slot).
         Each sub-form posts only its own fields, so a field's absence from request.form
         means "leave it alone" — editing heights never touches name/border and vice versa.
-        Border/base_slot changes need an OOB canvas (border is a real region; base_slot is
-        bake-only but harmless to include); heights never OOB the canvas (bake-only,
-        TECH_SPEC §2)."""
+        Only border changes OOB the canvas (border is a real region — TECH_SPEC §4 "iff
+        border changed"); heights and base_slot are bake-only and never OOB (§2)."""
         doc = load(chip_id)
         touches_geometry = False
 

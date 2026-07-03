@@ -633,6 +633,32 @@ def test_general_base_slot_updates(client, store):
     assert store.get_chip(cid)["base_slot"] == 2
 
 
+def test_general_base_slot_no_canvas_oob(client, store):
+    # base_slot is bake-only (like heights): no canvas OOB in the response
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    r = client.post(f"/chip/{cid}/general", data={"base_slot": "2"})
+    assert r.status_code == 200
+    assert 'id="canvas-wrap"' not in r.get_data(as_text=True)
+
+
+def test_general_heights_only_leaves_name_and_border_untouched(client, store):
+    # field-independence: a heights-only POST must not clobber name/border
+    cid = _new_chip_id(store)
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={"name": "keeper", "border_thickness": "2.0", "border_slot": "0"},
+    )
+    assert r.status_code == 200
+    before = store.get_chip(cid)
+    assert before["name"] == "keeper"
+    client.post(f"/chip/{cid}/general", data={"edited": "a", "a": "1.0"})
+    after = store.get_chip(cid)
+    assert after["name"] == before["name"] == "keeper"
+    assert after["border"] == before["border"]
+    assert after["heights"] != before["heights"]
+
+
 def test_general_base_slot_out_of_range_422(client, store):
     cid = _new_chip_id(store)
     before = store.get_chip(cid)["base_slot"]
