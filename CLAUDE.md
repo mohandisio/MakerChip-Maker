@@ -399,7 +399,7 @@ auto-repair + warn, don't hard-fail.
 - Artifacts: `chip.py`, `inputs.py`, `validate.py`, `stage3.py`, `stage3_output.3mf`,
   `test_logo.png`.
 
-### Stage 4 progress (updated 2026-07-02) — Tasks 0-6 of 9 DONE
+### Stage 4 progress (updated 2026-07-03) — Tasks 0-7 of 9 DONE (Task 7 = user slice gate open)
 Execution: subagent-driven per plan file (path above). Model floor for subagents:
 opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
 - **Task 0 DONE** (`5f4f6c2`): initial baseline commit of Stage 1-3 state. Spike artifacts
@@ -473,11 +473,28 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   returns render_side (sole InputError-catch owner). store.update_doc already synced
   chips.name column (regression test added). Attempt 1 died on session limit mid-TDD;
   attempt 2 clean. (Draft patch deleted, superseded.)
-- **Remaining**: Task 7 bake.py two-face export (Bambu slice gate; reuse
-  document.clamp_transform; /export naturally lands as routes_export.py per the register
-  pattern), Task 8 save/gallery + final review. Specs per task in the plan file;
-  TECH_SPEC.md unchanged/authoritative. **USER DIRECTIVE: stopped after Task 6 by request
-  — do not start Task 7 without user go-ahead.**
+- **Task 7 DONE** (`ba15c56` + `109b880` + review fixes `4a068a8`, 142 tests green; spec
+  review passed; quality CHANGES_REQUIRED → all 6 findings fixed → re-review APPROVED):
+  two-face export works end-to-end. `chip.bake()` gained z_ink/z_base kwargs (defaults =
+  old constants; smoke + stage3 CLI byte-stable before/after) + `GeometryError` replaces
+  SystemExit. New `bake.py bake_chip(doc, out, store)`: normalizes doc on entry, z-bands
+  A ink [3-h_a, 3] / B ink [0, h_b] / base between, face B mirrored xfact=-1 bake-only
+  (mirror covers content+bg+border — union per slot THEN mirror), parts A_slot* asc /
+  B_slot* asc / Base, `document.hex_to_rgb` shared parse. New `routes_export.py` (register
+  pattern): sanitized filename (traversal + dots-only hardened), tempfile + send_file,
+  **cleanup via `after_this_request` NOT `call_on_close`** — call_on_close never fires for
+  send_file (direct_passthrough bypasses ClosingIterator; verified against werkzeug source
+  + real server; documented in module docstring). Bake failure → FULL app page + open
+  export panel + <mark> + 422 (new `full_page()` helper in app.py, index route reuses it).
+  Export panel = zero-JS details/summary, plain form POST (htmx can't download).
+  **GATE OPEN (user's manual step): slice `two_face_demo.3mf` (repo root, gitignored;
+  QR→makerworld.com on A, "MAKER" on B, 1.5mm border slot 2; 7 watertight parts, verify
+  PASS, baked with final code) in Bambu Studio.** Physical print optional per Stage 1-3
+  pattern. Lesson recorded: subagent reported a demo artifact that didn't exist on disk —
+  spec reviewer caught it; verify artifacts before trusting reports.
+- **Remaining**: Task 8 save/gallery + final whole-implementation review. Specs in the
+  plan file; TECH_SPEC.md unchanged/authoritative. **USER DIRECTIVE: stopped after Task 7
+  by request — do not start Task 8 without user go-ahead.**
   Session-limit lesson: two subagents died mid-task on limits (first Task-2 attempt; Task-3
   fix round) — both times recovery = check `git status`/`git log` for uncommitted work,
   verify inline, commit or re-dispatch. Suite + tree state always recorded here before stop.
