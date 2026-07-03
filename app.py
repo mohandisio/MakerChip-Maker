@@ -20,6 +20,7 @@ from flask import Flask, abort, render_template, request
 
 import document
 import regions
+import routes_export
 import routes_face
 import routes_general
 import svgrender
@@ -59,6 +60,7 @@ def create_app(db_path="makerchips.db"):
 
     render_side = routes_face.register(app, store, oob_canvas=oob_canvas)
     routes_general.register(app, store, oob_canvas=oob_canvas)
+    routes_export.register(app, store)
 
     # --- routes -------------------------------------------------------------------------
 

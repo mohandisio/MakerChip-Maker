@@ -11,6 +11,8 @@ Reusable pieces:
   region(geom, z0, z1)        -> Polygon/MultiPolygon -> one trimesh (islands concatenated)
   bake(colored, bg, base, out)-> partition disc, extrude flush ink layer + base, write .3mf
   verify(out, n_parts)        -> reload + structural asserts
+  GeometryError                -> raised by bake() on a non-watertight part (web-safe; no
+                                   SystemExit — the server must survive a bad bake)
 """
 
 import lib3mf
@@ -88,12 +90,21 @@ def region(geom, z0, z1):
     return trimesh.util.concatenate(meshes)
 
 
-def bake(colored, background, base, out):
+class GeometryError(Exception):
+    """A baked part failed the watertight assert. Web server must not exit the process
+    (that's why this replaces the old `raise SystemExit` — CLI callers still crash-and-print
+    the same diagnostics via the exception message; the web layer catches it as a 422)."""
+
+
+def bake(colored, background, base, out, z_ink=(BASE, THICK), z_base=(0.0, BASE)):
     """Partition the disc, extrude a flush ink layer + neutral base, write mechanism-B 3MF.
 
     colored     : list of (name, rgb, shapely_geom) foreground color regions (ink layer).
     background  : (name, rgb) for disc minus all foreground (ink layer).
     base        : (name, rgb) for the full-disc neutral base.
+    z_ink       : (z0, z1) for the colored ink layer; defaults to the single-face module
+                  constants so existing callers (stage3.py, smoke test) are unchanged.
+    z_base      : (z0, z1) for the neutral base body.
     Returns the ordered part list [(name, rgb, mesh), ...] actually written.
     """
     d = disc()
@@ -108,12 +119,15 @@ def bake(colored, background, base, out):
 
     bg_geom = d if union_all is None else d.difference(union_all)
 
+    ink_z0, ink_z1 = z_ink
+    base_z0, base_z1 = z_base
+
     parts = []
     for name, rgb, g in fgs:
-        parts.append((name, rgb, region(g, BASE, THICK)))
+        parts.append((name, rgb, region(g, ink_z0, ink_z1)))
     if not bg_geom.is_empty and bg_geom.area > 0:
-        parts.append((background[0], background[1], region(bg_geom, BASE, THICK)))
-    parts.append((base[0], base[1], region(d, 0.0, BASE)))
+        parts.append((background[0], background[1], region(bg_geom, ink_z0, ink_z1)))
+    parts.append((base[0], base[1], region(d, base_z0, base_z1)))
 
     parts = [(n, c, m) for n, c, m in parts if m is not None]
     for name, _rgb, m in parts:
@@ -122,7 +136,7 @@ def bake(colored, background, base, out):
             f"tris={len(m.faces)} vol={m.volume:.1f}"
         )
         if not m.is_watertight:
-            raise SystemExit(f"FATAL: {name} region not watertight")
+            raise GeometryError(f"{name} region not watertight")
 
     _write_3mf(parts, out)
     return parts

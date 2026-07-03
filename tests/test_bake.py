@@ -1,0 +1,217 @@
+"""Tests for bake.py (two-face bake, TECH_SPEC §8): part count/merge, z-bands, mirror,
+watertight propagation. Uses document.new_doc() + direct mutation (same pattern as
+test_regions.py); trimesh reload is used to inspect baked part z-extents/bounds directly.
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+import trimesh
+from shapely.affinity import scale as shapely_scale
+
+sys.path.insert(0, str(Path(__file__).parent.parent))  # project root, pre-package layout
+
+import bake
+import chip
+import document
+import regions
+
+
+def _doc():
+    return document.new_doc()
+
+
+def _load_parts(path):
+    """part name -> trimesh geometry, reloaded from a written .3mf."""
+    scene = trimesh.load(path)
+    return dict(scene.geometry) if hasattr(scene, "geometry") else {"_": scene}
+
+
+# ---------- part count + merge ----------
+
+
+def test_two_face_bake_part_count_and_watertight(tmp_path):
+    doc = _doc()
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
+    doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
+    doc["faces"]["b"]["type"] = "text"
+    doc["faces"]["b"]["content"] = {"text": "MAKER", "font": "DejaVu Sans", "size": 10}
+    doc["faces"]["b"]["colors"] = {"fg": 0, "bg": 1}
+
+    out = str(tmp_path / "two_face.3mf")
+    summary = bake.bake_chip(doc, out)
+
+    # A uses slots {0,1}, B uses slots {0,1}, + Base = 5 parts
+    assert summary["count"] == 5
+    assert set(summary["parts"]) == {"A_slot0", "A_slot1", "B_slot0", "B_slot1", "Base"}
+    assert chip.verify(out, n_parts=summary["count"])
+
+    parts = _load_parts(out)
+    assert all(m.is_watertight for m in parts.values())
+
+
+def test_both_faces_none_still_bakes(tmp_path):
+    doc = _doc()
+    out = str(tmp_path / "blank.3mf")
+    summary = bake.bake_chip(doc, out)
+
+    # A bg (slot 0) + B bg (slot 0) + Base = 3 parts
+    assert summary["count"] == 3
+    assert set(summary["parts"]) == {"A_slot0", "B_slot0", "Base"}
+    assert chip.verify(out, n_parts=summary["count"])
+
+
+def test_part_merge_same_slot_on_one_face(tmp_path):
+    doc = _doc()
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
+    # fg and bg both assigned slot 0 -> must merge into ONE part
+    doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 0}
+
+    out = str(tmp_path / "merged.3mf")
+    summary = bake.bake_chip(doc, out)
+
+    a_parts = [p for p in summary["parts"] if p.startswith("A_")]
+    assert a_parts == ["A_slot0"]
+
+
+def test_border_merges_into_its_slot_part(tmp_path):
+    doc = _doc()
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
+    doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
+    doc["border"] = {"slot": 0, "thickness_mm": 1.5}  # same slot as fg -> merges into A_slot0
+
+    out = str(tmp_path / "border_merge.3mf")
+    summary = bake.bake_chip(doc, out)
+
+    a_parts = [p for p in summary["parts"] if p.startswith("A_")]
+    # fg(0) + border(0) merge -> A_slot0; bg(1) stays its own part -> A_slot1
+    assert set(a_parts) == {"A_slot0", "A_slot1"}
+
+
+def test_border_own_part_when_slot_unused_elsewhere(tmp_path):
+    doc = _doc()
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
+    doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
+    doc["border"] = {"slot": 2, "thickness_mm": 1.5}  # distinct slot -> its own part
+
+    out = str(tmp_path / "border_solo.3mf")
+    summary = bake.bake_chip(doc, out)
+
+    a_parts = [p for p in summary["parts"] if p.startswith("A_")]
+    assert set(a_parts) == {"A_slot0", "A_slot1", "A_slot2"}
+
+
+# ---------- z-bands ----------
+
+
+def test_z_bands_match_heights(tmp_path):
+    doc = _doc()
+    doc["heights"] = {"a": 0.8, "b": 0.5}
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
+    doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
+    doc["faces"]["b"]["type"] = "qr"
+    doc["faces"]["b"]["content"] = {"url": "https://makerworld.com"}
+    doc["faces"]["b"]["colors"] = {"fg": 0, "bg": 1}
+
+    out = str(tmp_path / "zbands.3mf")
+    bake.bake_chip(doc, out)
+    parts = _load_parts(out)
+
+    tol = 1e-6
+    for name, mesh in parts.items():
+        zmin, zmax = mesh.bounds[0][2], mesh.bounds[1][2]
+        if name.startswith("A_"):
+            assert zmin == pytest.approx(2.2, abs=1e-2)
+            assert zmax == pytest.approx(3.0, abs=tol)
+        elif name.startswith("B_"):
+            assert zmin == pytest.approx(0.0, abs=tol)
+            assert zmax == pytest.approx(0.5, abs=1e-2)
+        elif name == "Base":
+            assert zmin == pytest.approx(0.5, abs=1e-2)
+            assert zmax == pytest.approx(2.2, abs=1e-2)
+
+
+# ---------- mirror ----------
+
+
+def test_face_b_mirrored_at_bake_time():
+    """Bake-time mirror is xfact=-1 about the origin on face B's transformed+clipped geom
+    (regions.py's `.geom` view — same as what bake.py consumes). Verifies the unit
+    transform bake.py applies, independent of the full bake_chip pipeline."""
+    doc = _doc()
+    doc["faces"]["b"]["type"] = "text"
+    doc["faces"]["b"]["content"] = {"text": "MAKER", "font": "DejaVu Sans", "size": 10}
+
+    regs, _warnings = regions.face_regions(doc, "b")
+    fg = next(r for r in regs if r.name == "fg")
+    original_bounds = fg.geom.bounds  # (minx, miny, maxx, maxy)
+
+    mirrored = shapely_scale(fg.geom, xfact=-1, yfact=1, origin=(0, 0))
+    mb = mirrored.bounds
+
+    assert mb[0] == pytest.approx(-original_bounds[2])
+    assert mb[2] == pytest.approx(-original_bounds[0])
+    # y untouched by the mirror
+    assert mb[1] == pytest.approx(original_bounds[1])
+    assert mb[3] == pytest.approx(original_bounds[3])
+
+
+def test_face_b_bake_output_bounds_mirrored_vs_face_a(tmp_path):
+    """End-to-end: bake the SAME text on both faces (identical content/transform); the
+    baked B part's x-extent should be the mirror of the baked A part's x-extent, since only
+    B goes through the bake-time mirror."""
+    doc = _doc()
+    text_content = {"text": "MAKER", "font": "DejaVu Sans", "size": 10}
+    doc["faces"]["a"]["type"] = "text"
+    doc["faces"]["a"]["content"] = dict(text_content)
+    doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
+    doc["faces"]["b"]["type"] = "text"
+    doc["faces"]["b"]["content"] = dict(text_content)
+    doc["faces"]["b"]["colors"] = {"fg": 0, "bg": 1}
+
+    out = str(tmp_path / "mirror_e2e.3mf")
+    bake.bake_chip(doc, out)
+    parts = _load_parts(out)
+
+    a_fg = parts["A_slot0"]
+    b_fg = parts["B_slot0"]
+    a_minx, a_maxx = a_fg.bounds[0][0], a_fg.bounds[1][0]
+    b_minx, b_maxx = b_fg.bounds[0][0], b_fg.bounds[1][0]
+
+    assert b_minx == pytest.approx(-a_maxx, abs=1e-2)
+    assert b_maxx == pytest.approx(-a_minx, abs=1e-2)
+
+
+# ---------- GeometryError propagation ----------
+
+
+def test_geometry_error_class_exists():
+    assert issubclass(chip.GeometryError, Exception)
+
+
+def test_geometry_error_propagates_with_part_name(monkeypatch):
+    """Force a non-watertight mesh out of chip.region() and confirm bake_chip raises
+    chip.GeometryError naming the failing part (hard to trigger with real geometry, so
+    monkeypatch the extrude step directly)."""
+
+    class _FakeMesh:
+        is_watertight = False
+
+    def fake_region(geom, z0, z1):
+        return _FakeMesh()
+
+    monkeypatch.setattr(chip, "region", fake_region)
+
+    doc = _doc()
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
+    doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
+
+    with pytest.raises(chip.GeometryError, match="A_slot0"):
+        bake.bake_chip(doc, "/dev/null")

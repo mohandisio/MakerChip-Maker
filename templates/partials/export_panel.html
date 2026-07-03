@@ -1,0 +1,22 @@
+{# Export panel (TECH_SPEC §4, §8): inline expandable <details> panel, zero JS. Export is
+   a PLAIN form POST (no hx-post) -- htmx cannot drive a browser file download, so the
+   Content-Disposition response has to be handled by the browser itself. Cancel just closes
+   the <details>. On error (422), this same partial re-renders with an inline <mark>. #}
+<details id="export-panel" class="export-panel">
+  <summary>Export</summary>
+
+  {% if error %}<mark class="error">{{ error }}</mark>{% endif %}
+
+  <form method="post" action="/chip/{{ chip_id }}/export">
+    <label>Export name
+      <input type="text" name="export_name" value="{{ doc.name }}" maxlength="100" />
+    </label>
+    <label>Format
+      <input type="text" value=".3mf" disabled />
+    </label>
+    <button type="submit">Export</button>
+    <button type="button" onclick="document.getElementById('export-panel').open = false">
+      Cancel
+    </button>
+  </form>
+</details>

@@ -8,7 +8,9 @@ and the error contract (bad input -> 422 + <mark>, missing chip/face -> 404).
 
 import io
 import sys
+import tempfile
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -733,3 +735,85 @@ def test_palette_add_then_remove_still_edits_colors(client, store):
     r = client.post(f"/chip/{cid}/palette", data={"slot_0": "#123456"})
     assert r.status_code == 200
     assert store.get_chip(cid)["palette"][0] == "#123456"
+
+
+# --- export (Task 7) ------------------------------------------------------------------
+
+
+def test_export_downloads_3mf(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    r = client.post(f"/chip/{cid}/export", data={"export_name": "my chip"})
+    assert r.status_code == 200
+    assert r.headers["Content-Type"] == "model/3mf"
+    disp = r.headers["Content-Disposition"]
+    assert "attachment" in disp
+    assert "my chip.3mf" in disp
+    body = r.get_data()
+    assert body[:2] == b"PK"  # zip magic — a .3mf is a zip container
+
+
+def test_export_temp_file_deleted_after_response(client, store):
+    # Cleanup runs via Flask's `after_this_request` (see routes_export.py docstring for
+    # why NOT response.call_on_close — send_file's direct_passthrough bypasses it).
+    # Capture the exact temp path NamedTemporaryFile hands back so we can assert it's
+    # gone once the request/response cycle finishes.
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+
+    created = []
+    real_ntf = tempfile.NamedTemporaryFile
+
+    def spying_ntf(*a, **k):
+        f = real_ntf(*a, **k)
+        created.append(f.name)
+        return f
+
+    with mock.patch("routes_export.tempfile.NamedTemporaryFile", spying_ntf):
+        r = client.post(f"/chip/{cid}/export", data={"export_name": "cleanup-check"})
+    assert r.status_code == 200
+    assert len(created) == 1
+    tmp_path = Path(created[0])
+    r.get_data()  # fully consume the body before checking (data survives the unlink)
+    assert not tmp_path.exists()
+
+
+def test_export_name_empty_falls_back_to_chip_name(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    doc = store.get_chip(cid)
+    doc["name"] = "fallback name"
+    store.update_doc(cid, doc)
+    r = client.post(f"/chip/{cid}/export", data={"export_name": "   "})
+    assert r.status_code == 200
+    assert "fallback name.3mf" in r.headers["Content-Disposition"]
+
+
+def test_export_name_sanitized(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    r = client.post(f"/chip/{cid}/export", data={"export_name": "../evil/pa th"})
+    assert r.status_code == 200
+    disp = r.headers["Content-Disposition"]
+    assert "../" not in disp and "/" not in disp.split("filename=")[-1].split(".3mf")[0]
+
+
+def test_export_unknown_chip_404(client):
+    r = client.post("/chip/999999/export", data={"export_name": "x"})
+    assert r.status_code == 404
+
+
+def test_export_bad_content_returns_422(client, store, monkeypatch):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+
+    import bake as bake_module
+    import chip as chip_module
+
+    def fake_bake_chip(doc, out_path, store=None):
+        raise chip_module.GeometryError("A_slot0 region not watertight")
+
+    monkeypatch.setattr(bake_module, "bake_chip", fake_bake_chip)
+    r = client.post(f"/chip/{cid}/export", data={"export_name": "broken"})
+    assert r.status_code == 422
+    assert "<mark" in r.get_data(as_text=True)
