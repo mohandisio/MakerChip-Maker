@@ -459,11 +459,16 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   `GET /asset/<sha>`. Accepted tradeoff (why-commented in app.py): logo upload runs
   image_regions twice (suggestions pre-call + cache-miss render) — color data stays out of
   the palette-agnostic seam. tests/conftest.py now owns the shared PNG fixture.
-- **Remaining**: Task 6 general tab (palette add/remove, border, heights) — reviewer
-  checkpoint: app.py at 345 lines vs ~300 target; consider split if Task 6 pushes it near
-  500. Task 7 bake.py two-face export (Bambu slice gate; reuse document.clamp_transform),
-  Task 8 save/gallery + final review. Specs per task in the plan file; TECH_SPEC.md
-  unchanged/authoritative.
+- **Task 6 NOT DONE — first attempt died on session limit mid-TDD** (same failure mode as
+  Task 2 attempt 1 / Task 3 fix round). Leftover: its step-1 failing tests parked as
+  **`archive/task6-draft-tests.patch`** (197-line diff against tests/test_app.py — apply
+  with `git apply archive/task6-draft-tests.patch` or rewrite; covers palette add/remove/
+  orphan-warning routes at least). No implementation, nothing committed; tests/test_app.py
+  restored to HEAD; suite green (96). **Re-dispatch Task 6 from the plan file.** Reviewer
+  checkpoint stands: app.py at 337 lines vs ~300 target; split if Task 6 pushes near 430.
+- **Remaining after Task 6**: Task 7 bake.py two-face export (Bambu slice gate; reuse
+  document.clamp_transform), Task 8 save/gallery + final review. Specs per task in the
+  plan file; TECH_SPEC.md unchanged/authoritative.
   Session-limit lesson: two subagents died mid-task on limits (first Task-2 attempt; Task-3
   fix round) — both times recovery = check `git status`/`git log` for uncommitted work,
   verify inline, commit or re-dispatch. Suite + tree state always recorded here before stop.
