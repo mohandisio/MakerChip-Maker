@@ -266,6 +266,30 @@ def test_face_b_bake_output_bounds_mirrored_vs_face_a(tmp_path):
     assert b_maxx == pytest.approx(-a_minx, abs=1e-2)
 
 
+# ---------- build_parts seam (Stage 5 batch 5) ----------
+
+
+def test_build_parts_matches_bake_chip_summary(tmp_path):
+    """build_parts() (feeds the mesh.json thumbnail route) must yield the same part
+    names/count as bake_chip's summary for the same doc — same underlying geometry,
+    just not written to disk yet."""
+    doc = _doc()
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
+    doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
+    doc["faces"]["b"]["type"] = "text"
+    doc["faces"]["b"]["content"] = {"text": "MAKER", "font": "DejaVu Sans", "size": 10}
+    doc["faces"]["b"]["colors"] = {"fg": 0, "bg": 1}
+
+    out = str(tmp_path / "equiv.3mf")
+    summary = bake.bake_chip(doc, out)
+    parts = bake.build_parts(doc)
+
+    assert {name for name, _rgb, _m in parts} == set(summary["parts"])
+    assert len(parts) == summary["count"]
+    assert all(m.is_watertight for _n, _rgb, m in parts)
+
+
 # ---------- GeometryError propagation ----------
 
 

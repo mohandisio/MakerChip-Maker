@@ -947,3 +947,68 @@ def test_export_bake_failure_renders_full_page_422(client, store, monkeypatch):
     assert 'id="sidebar-content"' in body
     # export panel forced open so the error is visible without a click
     assert 'id="export-panel"' in body and "open" in body.split('id="export-panel"')[1][:80]
+
+
+# --- mesh.json (Stage 5 batch 5: 3D thumbnail) ----------------------------------------
+
+
+def test_mesh_json_shape(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    r = client.get(f"/chip/{cid}/mesh.json")
+    assert r.status_code == 200
+    assert r.content_type == "application/json"
+    data = r.get_json()
+    assert "parts" in data
+    for part in data["parts"]:
+        assert set(part) == {"name", "color", "vertices", "faces"}
+        assert part["color"].startswith("#") and len(part["color"]) == 7
+        assert len(part["vertices"]) % 3 == 0
+        assert len(part["faces"]) % 3 == 0
+        # flat float triples, rounded to mm precision (3dp) per spec
+        assert all(isinstance(v, float) for v in part["vertices"])
+        assert all(isinstance(i, int) for i in part["faces"])
+
+
+def test_mesh_json_qr_has_multiple_parts(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    r = client.get(f"/chip/{cid}/mesh.json")
+    data = r.get_json()
+    assert len(data["parts"]) > 1
+
+
+def test_mesh_json_unknown_chip_404(client):
+    r = client.get("/chip/999999/mesh.json")
+    assert r.status_code == 404
+
+
+def test_mesh_json_missing_asset_422(client, store):
+    # Logo face pointing at a sha the store never saw -> store.get_asset raises KeyError
+    # (not InputError) -- confirms the route catches that path too, JSON body not <mark>.
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    doc = store.get_chip(cid)
+    doc["faces"]["a"]["content"] = {"asset": "deadbeef" * 8, "n_colors": 2}
+    store.update_doc(cid, doc)
+
+    r = client.get(f"/chip/{cid}/mesh.json")
+    assert r.status_code == 422
+    assert r.content_type == "application/json"
+    assert "error" in r.get_json()
+
+
+def test_mesh_json_bake_failure_422(client, store, monkeypatch):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+
+    import bake as bake_module
+    import chip as chip_module
+
+    def fake_build_parts(doc, store=None):
+        raise chip_module.GeometryError("A_slot0 region not watertight")
+
+    monkeypatch.setattr(bake_module, "build_parts", fake_build_parts)
+    r = client.get(f"/chip/{cid}/mesh.json")
+    assert r.status_code == 422
+    assert "A_slot0" in r.get_json()["error"]

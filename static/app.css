@@ -147,6 +147,45 @@ mark.warnings span {
   display: block;
 }
 
+/* 3D preview thumbnail (Stage 5 batch 5, MakerWorld-style) */
+#canvas-wrap {
+  position: relative; /* anchors #thumb3d's absolute positioning */
+}
+#thumb3d {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 120px;
+  height: 120px;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-card-background-color);
+  cursor: pointer;
+  overflow: hidden;
+}
+#thumb3d canvas {
+  display: block;
+}
+.thumb3d-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.thumb3d-stage {
+  background: var(--pico-card-background-color);
+  border-radius: var(--pico-border-radius);
+  padding: 1rem;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+}
+.thumb3d-stage canvas {
+  display: block;
+  border-radius: var(--pico-border-radius);
+}
+
 /* logo upload thumbnail (tab_side logo mode) */
 .logo-thumb {
   display: block;

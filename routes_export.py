@@ -17,6 +17,12 @@ ClosingIterator wrap that would otherwise invoke `call_on_close` callbacks; they
 never fire for file responses. `after_this_request` runs unconditionally once the response
 is finalized. Safe to unlink at that point: `send_file` already holds its own open file
 descriptor by then, and POSIX keeps unlinked-but-open files readable until the fd closes.
+
+Also owns GET /chip/<id>/mesh.json (Stage 5 batch 5): same bake.build_parts() plumbing,
+feeding the three.js thumbnail instead of the 3MF writer. Its error contract deliberately
+DIVERGES from the HTML routes' <mark>+422 convention — this is a JSON endpoint fetched by
+background JS, not a form target, so there is no partial to re-render into; a bad chip just
+answers {"error": ...} and the thumbnail JS quietly hides itself (see thumb3d.js).
 """
 
 import contextlib
@@ -24,7 +30,7 @@ import os
 import re
 import tempfile
 
-from flask import abort, after_this_request, request, send_file
+from flask import abort, after_this_request, jsonify, request, send_file
 
 import bake
 import chip
@@ -91,6 +97,32 @@ def register(app, store, *, full_page):
             as_attachment=True,
             download_name=f"{filename}.3mf",
             mimetype="model/3mf",
+        )
+
+    @app.get("/chip/<int:chip_id>/mesh.json")
+    def mesh_json(chip_id):
+        doc = load(chip_id)
+        try:
+            parts = bake.build_parts(doc, store)
+        except (chip.GeometryError, InputError, KeyError) as e:
+            # KeyError here is store.get_asset's "unknown sha" (a logo face pointing at a
+            # missing asset) — a real data problem, not the chip-id-404 KeyError above
+            # (that one's already handled by `load`'s own try/except). JSON error body,
+            # not <mark>: this route has no partial to re-render into (see module docstring).
+            return jsonify({"error": str(e)}), 422
+
+        return jsonify(
+            {
+                "parts": [
+                    {
+                        "name": name,
+                        "color": "#{:02X}{:02X}{:02X}".format(*rgb),
+                        "vertices": [round(float(v), 3) for v in mesh.vertices.flatten()],
+                        "faces": [int(i) for i in mesh.faces.flatten()],
+                    }
+                    for name, rgb, mesh in parts
+                ]
+            }
         )
 
     return export

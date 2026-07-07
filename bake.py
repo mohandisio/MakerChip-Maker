@@ -42,14 +42,16 @@ def _face_slot_geoms(doc, face, store):
     return by_slot
 
 
-def bake_chip(doc, out_path, store=None):
-    """Bake `doc` (TECH_SPEC §5) to a two-face .3mf at `out_path`.
+def build_parts(doc, store=None):
+    """Normalize `doc` and build the two-face part list: [(name, rgb, trimesh), ...].
 
-    Returns a summary dict: {"parts": [part_name, ...], "count": int}.
-    Raises chip.GeometryError (part name in the message) if a merged part isn't watertight,
-    inputs.InputError if a face's content is invalid.
+    Shared seam (Stage 5 batch 5): the SAME meshes back both the 3MF export
+    (bake_chip below) and the mesh-JSON thumbnail route (routes_export.py) — one
+    geometry build, two consumers. Watertight-gate lives HERE (not left to callers):
+    the thumbnail wants valid meshes exactly as much as the 3MF writer does.
 
-    Normalizes `doc` first — public entry point, so callers may pass old/partial docs.
+    Raises chip.GeometryError (part name in the message) if a merged part isn't
+    watertight, inputs.InputError if a face's content is invalid.
     """
     doc = document.normalize(doc)
     h_a = doc["heights"]["a"]
@@ -83,6 +85,19 @@ def bake_chip(doc, out_path, store=None):
         raise chip.GeometryError(f"{base_name} region not watertight")
     parts.append((base_name, document.hex_to_rgb(palette[doc["base_slot"]]), base_mesh))
 
-    chip._write_3mf(parts, out_path)
+    return parts
 
+
+def bake_chip(doc, out_path, store=None):
+    """Bake `doc` (TECH_SPEC §5) to a two-face .3mf at `out_path`.
+
+    Returns a summary dict: {"parts": [part_name, ...], "count": int}.
+    Raises chip.GeometryError (part name in the message) if a merged part isn't watertight,
+    inputs.InputError if a face's content is invalid.
+
+    Normalizes `doc` first — public entry point, so callers may pass old/partial docs.
+    Thin wrapper now: build_parts() owns geometry, this just writes the 3MF.
+    """
+    parts = build_parts(doc, store)
+    chip._write_3mf(parts, out_path)
     return {"parts": [name for name, _rgb, _m in parts], "count": len(parts)}
