@@ -248,6 +248,19 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass. Candidates: 3D t
 border decoration, 8-color toggle, SVG logo input, abandoned-draft GC (every gallery Load
 forks a draft row; no cleanup path — noted by Task 8 review), deep links (?chip=X&tab=b —
 load-copy redirect currently drops extra query params, commented in app.py).
+Planning-audit additions (2026-07-03 — specced earlier, never built):
+- **QR hole-count ceiling warn (~200)** — validate.py item from the original pre-flight
+  list; dense QR (huge URL) → slow CDT triangulation with no warning today.
+- **QR module-size fidelity warn** — TECH_SPEC §6: explicit "module < 0.4mm at current
+  scale → won't scan" warning. Generic thin-feature warn fires on scaled-down QR but says
+  "may vanish when sliced", not "unscannable" — replace/augment with the QR-specific check.
+- **Logo auto-suggestion deviation (decision point, not a bug)**: UX spec said "no
+  auto-matching"; TECH_SPEC §3 changed it to nearest-slot *initial suggestions* (user
+  reassigns freely) and that's what shipped. Revisit only if real use shows suggestions
+  annoy more than help; revert is ~3 lines in routes_face.py.
+- **Orca validation pass** — web-app 3MF output verified in Bambu flow only; Stage 5
+  success criteria explicitly includes Orca. (Bambu slice of two_face_demo.3mf = still
+  the open Task 7 user gate.)
 Success: daily-drivable tool; UX validated by real use, not spec.
 NOT a goal: hosting/deploy — distant enhancement only (would be a container + Linux-host
 exercise; app is plain WSGI + SQLite, needs no code changes, so deferring costs nothing).
