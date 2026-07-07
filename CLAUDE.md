@@ -245,10 +245,30 @@ Build order + task specs: `~/.claude/plans/given-our-current-tech-spec-md-tender
 ### Stage 5 — Quality + UX tuning
 Goal: iterate the UX toward what the user actually wants (canvas feel, region-assignment
 flow, defaults), harden edge cases, Bambu+Orca validation pass. Candidates: 3D thumbnail,
-border decoration. ~~Deep links~~ (DONE, batch 2). ~~8-color toggle~~ (DONE, batch 3).
-~~SVG logo input~~ (DONE, batch 4).
+border decoration (DESIGNED 2026-07-07 from user's 2k_kevin reference image — batch 6 =
+five flat ink presets in the annulus: poker dashes / dots / dash+dot / inner dash ring /
+sunburst spikes, via `border.decoration = {style, count, accent_slot}`, annulus splits
+into border + border_accent regions, geometry_key includes decoration; batch 7 optional
+later = gear-edge silhouettes, needs parametric disc outline — deeper change).
+~~Deep links~~ (DONE, batch 2). ~~8-color toggle~~ (DONE, batch 3).
+~~SVG logo input~~ (DONE, batch 4). ~~3D thumbnail~~ (DONE, batch 5).
 
 **Stage 5 progress:**
+- **Batch 5 DONE** (`638a3d0`, 200 tests green; combined review APPROVED, no changes
+  required; live-verified rotate/expand/recolor/height-refetch): **3D thumbnail** —
+  the deferred three.js island. `bake.build_parts(doc, store)` extracted (pure refactor,
+  watertight gate inside; bake_chip = build_parts + write; equivalence-tested).
+  `GET /chip/<id>/mesh.json` (routes_export.py): flat 3dp vertex/face arrays + hex
+  colors; 404 unknown chip; GeometryError/InputError/missing-asset KeyError → 422 JSON
+  (documented deviation from the <mark> contract — JSON endpoint, no partial).
+  `static/thumb3d.js` (ES module): 120px corner thumb in #canvas-wrap, auto-rotate
+  (group not camera), click-expand overlay (Escape/backdrop close), singleton renderer
+  re-parented thumb↔overlay, geometry+material disposed on refetch (no leaks),
+  debounced refetch on canvas swaps AND #height-inputs swaps (heights are bake-only,
+  never swap the canvas — the extra listener closes that staleness gap). Vendored
+  **three r170** module build (MIT, 691KB) + importmap in base.html (r160+ dropped UMD).
+  QR-chip payload ~291KB. Known minor: duplicate #canvas-wrap CSS blocks (merge
+  opportunity, non-blocking).
 - **Batch 4 DONE** (`d01405c`, 194 tests green; live-verified upload+recolor+export on
   port 5055): **SVG logo input** via `svgpathtools` (pure-Python, installed clean via
   `uv add` — the CLAUDE.md stretch goal). `inputs.svg_regions(data, max_paths=200)`:
