@@ -245,10 +245,37 @@ Build order + task specs: `~/.claude/plans/given-our-current-tech-spec-md-tender
 ### Stage 5 — Quality + UX tuning
 Goal: iterate the UX toward what the user actually wants (canvas feel, region-assignment
 flow, defaults), harden edge cases, Bambu+Orca validation pass. Candidates: 3D thumbnail,
-border decoration, SVG logo input. ~~Deep links~~ (DONE, batch 2). ~~8-color toggle~~
-(DONE, batch 3 — as a cap raise, not a mode switch).
+border decoration. ~~Deep links~~ (DONE, batch 2). ~~8-color toggle~~ (DONE, batch 3).
+~~SVG logo input~~ (DONE, batch 4).
 
 **Stage 5 progress:**
+- **Batch 4 DONE** (`d01405c`, 194 tests green; live-verified upload+recolor+export on
+  port 5055): **SVG logo input** via `svgpathtools` (pure-Python, installed clean via
+  `uv add` — the CLAUDE.md stretch goal). `inputs.svg_regions(data, max_paths=200)`:
+  `Document.paths()` bakes group `transform` attrs into path coords; each segment
+  sampled to a polyline (Lines exact, curves/arcs at fixed `CURVE_SAMPLES=24` —
+  adaptive subdivision is YAGNI); closed subpaths -> rings -> per-path-element
+  `assemble()` (evenodd, matching SVG's evenodd fill-rule — nonzero-wound
+  self-overlapping paths documented as a known limitation, same caveat class as
+  text/image holes). Fill resolution walks the element's ancestor chain (own parent-map
+  built from `doc.tree` — svgpathtools' returned elements have no parent pointer) for
+  `fill`/`style="fill:..."`, hex `#RGB`/`#RRGGBB` + `rgb()` + ~16 basic CSS names;
+  `none`/missing/unsupported -> skipped (not assumed black). y-flip (SVG down -> doc up)
+  applied once per merged region. Same-fill paths union into one region; reuses the
+  `imgN` naming (not `svgN` — every downstream consumer already expects the logo-face
+  convention). Hardening found live: svgpathtools raises bare `TypeError`/`ParseError`
+  (not a documented exception) on malformed XML or garbage path `d` data — both wrapped
+  into `InputError` so bad uploads 422 instead of 500 (regression tests added for both).
+  **Backward-compat dispatch**: content gets a new `"kind"` field (`"png"`/`"svg"`) set
+  on upload; `regions.py`'s `_content_local` defaults missing `kind` to `"png"` so docs
+  saved before this change keep routing to the raster path unchanged (test added).
+  `routes_face.py` content-sniffs SVG (`<?xml`/`<svg` after BOM/whitespace strip, same
+  policy as the existing PNG-magic check) and extracted a tiny `_seed_logo_colors`
+  helper shared by both branches (same nearest-slot suggestion + bg=slot1 seeding).
+  `tab_side.html` upload input now accepts both mimetypes; n_colors select left enabled
+  for SVG uploads (harmless — that branch ignores the field; conditional disable would
+  need type-selector JS wiring for no real gain). Only dep change: `svgpathtools` added
+  to pyproject.toml/uv.lock (pulls in `svgwrite`, pure-Python, no cp314 friction).
 - **Batch 3 DONE** (`744451e` + comment fix `392db61`, 178 tests green; combined review
   APPROVED, live-verified assign+recolor on slot 7): **8-color palette** — PALETTE_MAX
   raised 5→8 (PALETTE_MIN stays 4; default palette stays 4 entries). DESIGN: no literal
