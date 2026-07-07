@@ -245,9 +245,20 @@ Build order + task specs: `~/.claude/plans/given-our-current-tech-spec-md-tender
 ### Stage 5 — Quality + UX tuning
 Goal: iterate the UX toward what the user actually wants (canvas feel, region-assignment
 flow, defaults), harden edge cases, Bambu+Orca validation pass. Candidates: 3D thumbnail,
-border decoration, 8-color toggle, SVG logo input. ~~Deep links~~ (DONE, batch 2).
+border decoration, SVG logo input. ~~Deep links~~ (DONE, batch 2). ~~8-color toggle~~
+(DONE, batch 3 — as a cap raise, not a mode switch).
 
 **Stage 5 progress:**
+- **Batch 3 DONE** (`744451e` + comment fix `392db61`, 178 tests green; combined review
+  APPROVED, live-verified assign+recolor on slot 7): **8-color palette** — PALETTE_MAX
+  raised 5→8 (PALETTE_MIN stays 4; default palette stays 4 entries). DESIGN: no literal
+  on/off toggle — the add/remove-slot UI IS the growth path (a mode-switch would need
+  orphan-remap rules for 8→5 downshift with slots 6-8 in use). Why-comment at the
+  constant: 4 = one AMS unit, 8 = two; Bambu color-matches (slot-order gotcha) so no
+  index-mapping constraint. Template gating de-hardcoded via PALETTE_MIN/MAX Jinja
+  globals (`middle` precedent); `.swatches` got flex-wrap for 8-swatch rows; bake proven
+  with 6 distinct slots across faces (7 parts). routes_face's n_colors 2-5 clamp is logo
+  quantize count — unrelated, untouched.
 - **Batch 2 DONE** (`cbd6650` + test hardening `36b03f5`, 173 tests green; combined
   spec+quality review APPROVED, live-verified): (1) **deep links** — `?chip=X&tab=a|b`
   opens that side tab + face; invalid/missing tab falls back to general silently
