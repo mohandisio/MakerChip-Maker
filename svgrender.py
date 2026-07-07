@@ -59,9 +59,14 @@ def canvas_context(doc, face, regions):
 
     out = []
     for r in regions:
-        in_group = r.name not in ("bg", "border")
+        in_group = r.name not in ("bg", "border", "border_accent")
         geom = r.local if in_group else r.geom
-        slot = colors.get(r.name, 0)
+        # border_accent's slot lives in border.decoration, not faces.*.colors (color-only,
+        # same reason border.slot isn't in `colors` either) — minimal 1-line lookup here.
+        if r.name == "border_accent":
+            slot = doc["border"]["decoration"]["accent_slot"]
+        else:
+            slot = colors.get(r.name, 0)
         out.append(
             {
                 "name": r.name,

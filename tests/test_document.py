@@ -262,6 +262,54 @@ def test_geometry_key_differs_on_border_thickness():
     assert key1 != key2
 
 
+# --- border decoration ---
+
+
+def test_new_doc_has_solid_decoration_default():
+    doc = document.new_doc()
+    assert doc["border"]["decoration"] == {"style": "solid", "count": 12, "accent_slot": 1}
+
+
+def test_normalize_fills_decoration_on_old_doc():
+    old = document.new_doc()
+    del old["border"]["decoration"]  # simulate a pre-batch-6 saved doc
+    doc = document.normalize(old)
+    assert doc["border"]["decoration"] == {"style": "solid", "count": 12, "accent_slot": 1}
+
+
+def test_normalize_deep_fills_partial_decoration():
+    old = document.new_doc()
+    old["border"]["decoration"] = {"style": "dots"}  # partial — count/accent_slot missing
+    doc = document.normalize(old)
+    assert doc["border"]["decoration"] == {"style": "dots", "count": 12, "accent_slot": 1}
+
+
+def test_geometry_key_differs_on_decoration_style():
+    doc = document.new_doc()
+    key1 = document.geometry_key(doc, "a")
+    doc["border"]["decoration"]["style"] = "dots"
+    key2 = document.geometry_key(doc, "a")
+    assert key1 != key2
+
+
+def test_geometry_key_differs_on_decoration_count():
+    doc = document.new_doc()
+    doc["border"]["decoration"]["style"] = "dashes"
+    key1 = document.geometry_key(doc, "a")
+    doc["border"]["decoration"]["count"] = 20
+    key2 = document.geometry_key(doc, "a")
+    assert key1 != key2
+
+
+def test_geometry_key_stable_across_accent_slot_change():
+    doc = document.new_doc()
+    doc["border"]["decoration"]["style"] = "dots"
+    key1 = document.geometry_key(doc, "a")
+    doc["border"]["decoration"]["accent_slot"] = 3
+    key2 = document.geometry_key(doc, "a")
+    assert key1 == key2
+
+
 # --- clamp_transform ---
 
 

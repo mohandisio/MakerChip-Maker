@@ -60,7 +60,14 @@ def register(app, store, *, oob_canvas):
                 return render_general_error(chip_id, doc, "chip name cannot be empty")
             doc["name"] = name[:NAME_MAX_LEN]  # silently truncate; cap keeps topbar sane
 
-        if "border_thickness" in request.form or "border_slot" in request.form:
+        border_fields = (
+            "border_thickness",
+            "border_slot",
+            "decoration_style",
+            "decoration_count",
+            "accent_slot",
+        )
+        if any(k in request.form for k in border_fields):
             try:
                 thickness = float(request.form.get("border_thickness", ""))
             except ValueError:
@@ -71,8 +78,35 @@ def register(app, store, *, oob_canvas):
                 return render_general_error(chip_id, doc, "invalid border color slot")
             if not 0 <= slot < len(doc["palette"]):
                 return render_general_error(chip_id, doc, f"slot {slot} out of palette range")
+
+            decoration = doc["border"]["decoration"]
+            style = request.form.get("decoration_style", decoration["style"])
+            if style not in document.DECORATION_STYLES:
+                return render_general_error(chip_id, doc, f"unknown decoration style {style!r}")
+            try:
+                count = int(request.form.get("decoration_count", decoration["count"]))
+            except ValueError:
+                return render_general_error(chip_id, doc, "invalid decoration count")
+            count = max(document.DECORATION_COUNT_MIN, min(document.DECORATION_COUNT_MAX, count))
+            try:
+                accent_slot = int(request.form.get("accent_slot", decoration["accent_slot"]))
+            except ValueError:
+                return render_general_error(chip_id, doc, "invalid accent color slot")
+            if not 0 <= accent_slot < len(doc["palette"]):
+                return render_general_error(
+                    chip_id, doc, f"slot {accent_slot} out of palette range"
+                )
+
             thickness = round(max(BORDER_THICKNESS_MIN, min(BORDER_THICKNESS_MAX, thickness)), 1)
-            doc["border"] = {"slot": slot, "thickness_mm": thickness}
+            doc["border"] = {
+                "slot": slot,
+                "thickness_mm": thickness,
+                "decoration": {"style": style, "count": count, "accent_slot": accent_slot},
+            }
+            # accent_slot alone is color-only (geometry_key excludes it — see document.py),
+            # but the border/border_accent regions are real canvas content either way, so
+            # this whole block always OOBs the canvas (cheap: cache HIT when only the
+            # accent slot changed, since geometry_key is unaffected).
             touches_geometry = True
 
         if "edited" in request.form:

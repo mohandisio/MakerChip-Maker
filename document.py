@@ -25,6 +25,11 @@ XY_LIMIT, SCALE_MIN, SCALE_MAX = 25.0, 0.1, 3.0  # direct-manipulation transform
 
 NAME_MAX_LEN = 100  # chip/export name cap (silent truncate; keeps topbar + filenames sane)
 
+# Border decoration (Stage 5 batch 6): flat ink patterns inside the border annulus, split
+# into "border" + "border_accent" regions. count is route-clamped [DECORATION_COUNT_MIN,MAX].
+DECORATION_STYLES = ("solid", "dashes", "dots", "dash_dot", "inner_dash", "sunburst")
+DECORATION_COUNT_MIN, DECORATION_COUNT_MAX = 4, 36
+
 
 def _default_face():
     return {
@@ -42,7 +47,11 @@ def new_doc():
         "name": "my chip",
         "palette": list(DEFAULT_PALETTE),
         "base_slot": 3,
-        "border": {"slot": 0, "thickness_mm": 0.0},
+        "border": {
+            "slot": 0,
+            "thickness_mm": 0.0,
+            "decoration": {"style": "solid", "count": 12, "accent_slot": 1},
+        },
         "heights": {"a": 0.6, "b": 0.6},
         "faces": {"a": _default_face(), "b": _default_face()},
     }
@@ -65,7 +74,14 @@ def normalize(doc):
     defaults = new_doc()
     out = dict(defaults)
     out.update({k: v for k, v in doc.items() if k not in ("border", "heights", "faces")})
-    out["border"] = {**defaults["border"], **(doc.get("border") or {})}
+    border_in = doc.get("border") or {}
+    out["border"] = {**defaults["border"], **border_in}
+    # decoration is nested — the shallow merge above would drop it entirely on a doc that
+    # sets "border" but not "decoration"; deep-fill it same as heights/faces below.
+    out["border"]["decoration"] = {
+        **defaults["border"]["decoration"],
+        **(border_in.get("decoration") or {}),
+    }
     out["heights"] = {**defaults["heights"], **(doc.get("heights") or {})}
     faces_in = doc.get("faces") or {}
     out["faces"] = {
@@ -179,15 +195,20 @@ def nearest_slot(rgb, palette):
 
 def geometry_key(doc, face):
     """sha256 over the geometry-affecting subset for `face`: type, content, transform,
-    border thickness. Colors/palette/heights/name are excluded — recolor never
-    regenerates geometry (core project rule)."""
+    border thickness, border decoration style+count. Colors/palette/heights/name/
+    accent_slot are excluded — recolor never regenerates geometry (core project rule).
+    accent_slot is color-only (which slot border_accent bakes to), same as border.slot's
+    color-only sibling "slot" being excluded — only style+count change the partition."""
     f = doc["faces"][face]
+    decoration = doc["border"]["decoration"]
     payload = {
         "face": face,
         "type": f["type"],
         "content": f["content"],
         "transform": f["transform"],
         "border_thickness_mm": doc["border"]["thickness_mm"],
+        "decoration_style": decoration["style"],
+        "decoration_count": decoration["count"],
     }
     canonical = json.dumps(payload, sort_keys=True)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

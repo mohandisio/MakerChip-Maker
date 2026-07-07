@@ -30,6 +30,7 @@ def _face_slot_geoms(doc, face, store):
     f = doc["faces"][face]
     colors = f["colors"]
     border_slot = doc["border"]["slot"]
+    accent_slot = doc["border"]["decoration"]["accent_slot"]  # border_accent's own slot
 
     regs, _warnings = regions.face_regions(doc, face, store)
 
@@ -37,7 +38,12 @@ def _face_slot_geoms(doc, face, store):
     for r in regs:
         if r.geom is None or r.geom.is_empty:
             continue
-        slot = border_slot if r.name == "border" else colors.get(r.name, 0)
+        if r.name == "border":
+            slot = border_slot
+        elif r.name == "border_accent":
+            slot = accent_slot
+        else:
+            slot = colors.get(r.name, 0)
         by_slot[slot] = r.geom if slot not in by_slot else by_slot[slot].union(r.geom)
     return by_slot
 

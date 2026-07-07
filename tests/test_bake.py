@@ -147,6 +147,27 @@ def test_border_own_part_when_slot_unused_elsewhere(tmp_path):
     assert set(a_parts) == {"A_slot0", "A_slot1", "A_slot2"}
 
 
+def test_decorated_border_accent_merges_into_accent_slot(tmp_path):
+    doc = _doc()
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
+    doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
+    doc["border"] = {
+        "slot": 2,
+        "thickness_mm": 2.0,
+        "decoration": {"style": "dots", "count": 8, "accent_slot": 3},
+    }
+
+    out = str(tmp_path / "decorated.3mf")
+    summary = bake.bake_chip(doc, out)
+
+    a_parts = set(p for p in summary["parts"] if p.startswith("A_"))
+    # border(2), border_accent(3) are distinct slots from fg(0)/bg(1) -> 4 A-parts
+    assert a_parts == {"A_slot0", "A_slot1", "A_slot2", "A_slot3"}
+    assert chip.verify(out, n_parts=summary["count"])
+    assert all(m.is_watertight for m in _load_parts(out).values())
+
+
 def test_bake_with_six_plus_slots_used_across_faces(tmp_path):
     """Palette cap raised 5 -> 8 (Stage 5): prove bake_chip/lib3mf don't assume <= 5 slots.
     Border + base_slot also pull from the high end of an 8-slot palette."""

@@ -59,6 +59,31 @@
           {% endfor %}
         </select>
       </label>
+      <label>Decoration
+        <select name="decoration_style">
+          {% for style in ("solid", "dashes", "dots", "dash_dot", "inner_dash", "sunburst") %}
+          <option value="{{ style }}" {{ 'selected' if style == doc.border.decoration.style }}>
+            {{ style }}
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if doc.border.decoration.style != "solid" %}
+      <label>Pattern count
+        <input type="number" name="decoration_count" min="4" max="36" step="1"
+               value="{{ doc.border.decoration.count }}" />
+      </label>
+      <label>Accent color
+        <select name="accent_slot">
+          {% for hex in doc.palette %}
+          <option value="{{ loop.index0 }}"
+                  {{ 'selected' if loop.index0 == doc.border.decoration.accent_slot }}>
+            slot {{ loop.index0 }} ({{ hex }})
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
     </form>
   </fieldset>
 

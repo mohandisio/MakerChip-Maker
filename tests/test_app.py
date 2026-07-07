@@ -669,6 +669,141 @@ def test_general_border_face_b_oob_canvas_is_face_b(client, store):
     assert 'data-face="b"' in body
 
 
+def test_general_decoration_style_and_count_persist_and_oob_accent(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={
+            "name": "my chip",
+            "border_thickness": "2.0",
+            "border_slot": "0",
+            "decoration_style": "dashes",
+            "decoration_count": "12",
+            "accent_slot": "1",
+            "face": "a",
+        },
+    )
+    assert r.status_code == 200
+    doc = store.get_chip(cid)
+    assert doc["border"]["decoration"] == {"style": "dashes", "count": 12, "accent_slot": 1}
+    body = r.get_data(as_text=True)
+    assert 'data-region="border_accent"' in body
+
+
+def test_general_decoration_garbage_style_422(client, store):
+    cid = _new_chip_id(store)
+    before = store.get_chip(cid)["border"]
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={
+            "name": "my chip",
+            "border_thickness": "2.0",
+            "border_slot": "0",
+            "decoration_style": "not-a-style",
+            "decoration_count": "12",
+            "accent_slot": "1",
+            "face": "a",
+        },
+    )
+    assert r.status_code == 422
+    assert store.get_chip(cid)["border"] == before
+
+
+def test_general_decoration_count_clamped(client, store):
+    cid = _new_chip_id(store)
+    client.post(
+        f"/chip/{cid}/general",
+        data={
+            "name": "my chip",
+            "border_thickness": "2.0",
+            "border_slot": "0",
+            "decoration_style": "dots",
+            "decoration_count": "999",
+            "accent_slot": "1",
+            "face": "a",
+        },
+    )
+    assert store.get_chip(cid)["border"]["decoration"]["count"] == 36
+    client.post(
+        f"/chip/{cid}/general",
+        data={
+            "name": "my chip",
+            "border_thickness": "2.0",
+            "border_slot": "0",
+            "decoration_style": "dots",
+            "decoration_count": "1",
+            "accent_slot": "1",
+            "face": "a",
+        },
+    )
+    assert store.get_chip(cid)["border"]["decoration"]["count"] == 4
+
+
+def test_general_decoration_accent_slot_out_of_range_422(client, store):
+    cid = _new_chip_id(store)
+    before = store.get_chip(cid)["border"]
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={
+            "name": "my chip",
+            "border_thickness": "2.0",
+            "border_slot": "0",
+            "decoration_style": "dots",
+            "decoration_count": "12",
+            "accent_slot": "99",
+            "face": "a",
+        },
+    )
+    assert r.status_code == 422
+    assert store.get_chip(cid)["border"] == before
+
+
+def test_general_accent_slot_alone_still_oob_canvas_cache_hit(client, store, monkeypatch):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    client.post(
+        f"/chip/{cid}/general",
+        data={
+            "name": "my chip",
+            "border_thickness": "2.0",
+            "border_slot": "0",
+            "decoration_style": "dots",
+            "decoration_count": "12",
+            "accent_slot": "1",
+            "face": "a",
+        },
+    )
+
+    import regions as regions_mod
+
+    real_compute = regions_mod._compute
+    calls = {"n": 0}
+
+    def counted(*a, **k):
+        calls["n"] += 1
+        return real_compute(*a, **k)
+
+    monkeypatch.setattr(regions_mod, "_compute", counted)
+
+    # accent_slot alone changes -> color-only -> cache HIT (no recompute) but still OOBs
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={
+            "name": "my chip",
+            "border_thickness": "2.0",
+            "border_slot": "0",
+            "decoration_style": "dots",
+            "decoration_count": "12",
+            "accent_slot": "2",
+            "face": "a",
+        },
+    )
+    body = r.get_data(as_text=True)
+    assert 'data-region="border_accent"' in body
+    assert calls["n"] == 0
+
+
 def test_general_heights_edit_a_sum_invariant(client, store):
     cid = _new_chip_id(store)
     r = client.post(f"/chip/{cid}/general", data={"name": "my chip", "edited": "a", "a": "1.0"})

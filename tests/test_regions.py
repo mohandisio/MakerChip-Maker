@@ -123,6 +123,115 @@ def test_no_border_when_zero():
     assert "border" not in [r.name for r in regs]
 
 
+# ---------- border decoration ----------
+
+
+def test_solid_decoration_has_no_accent_region():
+    d = document.new_doc()
+    d["border"]["thickness_mm"] = 2.0
+    d["border"]["decoration"]["style"] = "solid"
+    regs, _ = regions.face_regions(d, "a")
+    assert "border" in [r.name for r in regs]
+    assert "border_accent" not in [r.name for r in regs]
+
+
+@pytest.mark.parametrize("style", ["dashes", "dots", "dash_dot", "inner_dash", "sunburst"])
+def test_decorated_styles_yield_border_and_accent(style):
+    d = document.new_doc()
+    d["border"]["thickness_mm"] = 3.0
+    d["border"]["decoration"] = {"style": style, "count": 12, "accent_slot": 1}
+    regs, _ = regions.face_regions(d, "a")
+    names = [r.name for r in regs]
+    assert "border" in names
+    assert "border_accent" in names
+
+    border = next(r for r in regs if r.name == "border")
+    accent = next(r for r in regs if r.name == "border_accent")
+
+    annulus = (
+        Point(0, 0)
+        .buffer(20, quad_segs=128)
+        .difference(Point(0, 0).buffer(20 - 3.0, quad_segs=128))
+    )
+    # accent lives strictly inside the annulus (tolerance covers both the snap grid AND
+    # the tiny closing buffer _decorate_annulus applies to kill CDT slivers — see its
+    # docstring; 0.01mm is still invisible at 40mm disc scale)
+    assert accent.geom.within(annulus.buffer(0.01))
+    # border + accent reconstruct the full annulus area (within tolerance)
+    assert (border.geom.area + accent.geom.area) == pytest.approx(annulus.area, rel=1e-3)
+    # region order: content, bg, border, border_accent (last)
+    assert names[-1] == "border_accent"
+    assert names[-2] == "border"
+
+
+def test_dashes_count_matches_wedge_count():
+    d = document.new_doc()
+    d["border"]["thickness_mm"] = 3.0
+    d["border"]["decoration"] = {"style": "dashes", "count": 8, "accent_slot": 1}
+    regs, _ = regions.face_regions(d, "a")
+    accent = next(r for r in regs if r.name == "border_accent")
+    n = len(accent.geom.geoms) if hasattr(accent.geom, "geoms") else 1
+    assert n == 8
+
+
+def test_sunburst_count_matches_triangle_count():
+    d = document.new_doc()
+    d["border"]["thickness_mm"] = 3.0
+    d["border"]["decoration"] = {"style": "sunburst", "count": 10, "accent_slot": 1}
+    regs, _ = regions.face_regions(d, "a")
+    accent = next(r for r in regs if r.name == "border_accent")
+    n = len(accent.geom.geoms) if hasattr(accent.geom, "geoms") else 1
+    assert n == 10
+
+
+def test_dots_stay_within_ring():
+    d = document.new_doc()
+    d["border"]["thickness_mm"] = 3.0
+    d["border"]["decoration"] = {"style": "dots", "count": 12, "accent_slot": 1}
+    regs, _ = regions.face_regions(d, "a")
+    accent = next(r for r in regs if r.name == "border_accent")
+    annulus = (
+        Point(0, 0).buffer(20, quad_segs=128).difference(Point(0, 0).buffer(17, quad_segs=128))
+    )
+    assert accent.geom.within(annulus.buffer(0.01))
+
+
+def test_decoration_style_change_busts_cache(monkeypatch):
+    d = document.new_doc()
+    d["border"]["thickness_mm"] = 2.0
+    regions.clear_cache()
+    r1, _ = regions.face_regions(d, "a")
+    assert "border_accent" not in [r.name for r in r1]
+
+    d["border"]["decoration"]["style"] = "dots"
+    r2, _ = regions.face_regions(d, "a")
+    assert "border_accent" in [r.name for r in r2]
+
+
+def test_accent_slot_change_is_cache_hit(monkeypatch):
+    d = document.new_doc()
+    d["border"]["thickness_mm"] = 2.0
+    d["border"]["decoration"] = {"style": "dots", "count": 12, "accent_slot": 1}
+    regions.clear_cache()
+
+    calls = {"n": 0}
+    import regions as regions_mod
+
+    real_compute = regions_mod._compute
+
+    def counted(*a, **k):
+        calls["n"] += 1
+        return real_compute(*a, **k)
+
+    monkeypatch.setattr(regions_mod, "_compute", counted)
+    regions.face_regions(d, "a")
+    assert calls["n"] == 1
+
+    d["border"]["decoration"]["accent_slot"] = 3  # color-only -> cache HIT, no recompute
+    regions.face_regions(d, "a")
+    assert calls["n"] == 1
+
+
 # ---------- type dispatch ----------
 
 
@@ -320,6 +429,17 @@ def test_canvas_context_shape():
 
 
 # ---------- the no-double-transform invariant ----------
+
+
+def test_canvas_context_border_accent_uses_accent_slot():
+    d = document.new_doc()
+    d["border"]["thickness_mm"] = 2.0
+    d["border"]["decoration"] = {"style": "dots", "count": 12, "accent_slot": 2}
+    regs, _ = regions.face_regions(d, "a")
+    ctx = svgrender.canvas_context(d, "a", regs)
+    by_name = {r["name"]: r for r in ctx["regions"]}
+    assert by_name["border_accent"]["fill"] == d["palette"][2]
+    assert by_name["border_accent"]["in_content_group"] is False
 
 
 def test_no_double_transform_svg_uses_local_bake_uses_transformed():
