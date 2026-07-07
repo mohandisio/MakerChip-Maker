@@ -129,6 +129,43 @@ def test_border_own_part_when_slot_unused_elsewhere(tmp_path):
     assert set(a_parts) == {"A_slot0", "A_slot1", "A_slot2"}
 
 
+def test_bake_with_six_plus_slots_used_across_faces(tmp_path):
+    """Palette cap raised 5 -> 8 (Stage 5): prove bake_chip/lib3mf don't assume <= 5 slots.
+    Border + base_slot also pull from the high end of an 8-slot palette."""
+    doc = _doc()
+    for c in ("#00FF00", "#0000FF", "#FF00FF", "#00FFFF"):  # 4 -> 8 slots (0..7)
+        doc = document.add_slot(doc, c)
+    assert len(doc["palette"]) == 8
+
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
+    doc["faces"]["a"]["colors"] = {"fg": 5, "bg": 6}
+    doc["faces"]["b"]["type"] = "text"
+    doc["faces"]["b"]["content"] = {"text": "MAKER", "font": "DejaVu Sans", "size": 10}
+    doc["faces"]["b"]["colors"] = {"fg": 7, "bg": 4}
+    doc["border"] = {"slot": 3, "thickness_mm": 1.5}
+    doc["base_slot"] = 2
+
+    out = str(tmp_path / "eight_slot.3mf")
+    summary = bake.bake_chip(doc, out)
+
+    # border (slot 3) applies to both faces: A gets fg5,bg6,border3 -> 3 parts;
+    # B gets fg7,bg4,border3 -> 3 parts; + Base(2) = 7
+    assert summary["count"] == 7
+    assert set(summary["parts"]) == {
+        "A_slot3",
+        "A_slot5",
+        "A_slot6",
+        "B_slot3",
+        "B_slot4",
+        "B_slot7",
+        "Base",
+    }
+    assert chip.verify(out, n_parts=summary["count"])
+    parts = _load_parts(out)
+    assert all(m.is_watertight for m in parts.values())
+
+
 # ---------- z-bands ----------
 
 

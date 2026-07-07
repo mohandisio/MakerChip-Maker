@@ -53,6 +53,10 @@ def create_app(db_path="makerchips.db"):
     # height_inputs.html needs the derived middle value; expose the solver's pure fn
     # rather than threading `middle=` through every tab_general render call site.
     app.jinja_env.globals["middle"] = document.middle
+    # tab_general.html's add/remove-slot button gating reads these instead of hardcoded
+    # literals (Stage 5: palette cap raised 5 -> 8) — same globals-exposure precedent as middle.
+    app.jinja_env.globals["PALETTE_MIN"] = document.PALETTE_MIN
+    app.jinja_env.globals["PALETTE_MAX"] = document.PALETTE_MAX
 
     # --- shared helpers ------------------------------------------------------------------
 

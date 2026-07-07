@@ -93,6 +93,7 @@ main {
 .swatches {
   display: flex;
   gap: 0.25rem;
+  flex-wrap: wrap; /* palette cap raised 5->8 (Stage 5): keep swatches from overflowing the row */
 }
 .swatch {
   width: 24px;

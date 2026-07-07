@@ -136,11 +136,19 @@ def test_add_slot_to_five_ok():
     assert len(doc["palette"]) == 5
 
 
-def test_add_slot_beyond_five_raises():
+def test_add_slot_to_eight_ok():
     doc = document.new_doc()
-    doc = document.add_slot(doc, "#00FF00")
+    for c in ("#00FF00", "#0000FF", "#FF00FF", "#00FFFF"):
+        doc = document.add_slot(doc, c)
+    assert len(doc["palette"]) == 8
+
+
+def test_add_slot_beyond_eight_raises():
+    doc = document.new_doc()
+    for c in ("#00FF00", "#0000FF", "#FF00FF", "#00FFFF"):
+        doc = document.add_slot(doc, c)  # now at 8 (max)
     with pytest.raises(ValueError):
-        document.add_slot(doc, "#0000FF")
+        document.add_slot(doc, "#123123")
 
 
 def test_remove_slot_below_four_raises():
@@ -184,6 +192,28 @@ def test_remove_slot_does_not_mutate_input():
     original_len = len(doc["palette"])
     document.remove_slot(doc, 4)
     assert len(doc["palette"]) == original_len
+
+
+def test_remove_slot_from_eight_down_to_four_with_high_index_orphan():
+    doc = document.new_doc()
+    for c in ("#00FF00", "#0000FF", "#FF00FF", "#00FFFF"):
+        doc = document.add_slot(doc, c)  # 8 slots: 0..7
+    doc["faces"]["a"]["colors"]["fg"] = 7  # references the top slot
+    doc["faces"]["b"]["colors"]["bg"] = 6  # references above the removed index (7 -> stays put)
+
+    new_doc, warnings = document.remove_slot(doc, 7)
+
+    assert len(new_doc["palette"]) == 7
+    assert new_doc["faces"]["a"]["colors"]["fg"] == 0  # orphaned -> remapped to 0, warned
+    assert new_doc["faces"]["b"]["colors"]["bg"] == 6  # below removed index -> unchanged
+    assert len(warnings) == 1
+
+    # remove down the rest of the way to PALETTE_MIN (4); each step is a normal shift
+    for idx in (6, 5, 4):
+        new_doc, warnings = document.remove_slot(new_doc, idx)
+    assert len(new_doc["palette"]) == 4
+    with pytest.raises(ValueError):
+        document.remove_slot(new_doc, 0)
 
 
 # --- geometry_key ---
@@ -277,3 +307,12 @@ def test_nearest_slot_hand_checked_default_palette():
     # (200,200,200) distances on the default palette: black 120000, white 9075,
     # gold 43250, grey 15552 -> white (slot 1) wins
     assert document.nearest_slot((200, 200, 200), document.DEFAULT_PALETTE) == 1
+
+
+def test_nearest_slot_unchanged_with_eight_entry_palette():
+    # extra slots appended past the default 4 don't disturb matches that clearly
+    # belong to an earlier slot (unchanged behavior at the new PALETTE_MAX ceiling)
+    palette = document.DEFAULT_PALETTE + ["#FF0000", "#00FF00", "#0000FF", "#123456"]
+    assert len(palette) == 8
+    assert document.nearest_slot((0, 0, 0), palette) == 0  # still black, slot 0
+    assert document.nearest_slot((255, 0, 0), palette) == 4  # exact match, new slot

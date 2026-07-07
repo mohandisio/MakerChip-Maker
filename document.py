@@ -13,7 +13,11 @@ import json
 
 VERSION = 1
 DEFAULT_PALETTE = ["#000000", "#FFFFFF", "#FFD700", "#808080"]
-PALETTE_MIN, PALETTE_MAX = 4, 5
+# Default 4 slots = one AMS unit; cap raised to 8 (Stage 5) = two AMS units. No index-mapping
+# constraint here — Bambu color-matches parts to the nearest loaded AMS filament rather than
+# mapping by slot index (CLAUDE.md "slot-order gotcha"), so 5-8 slots print fine as long as
+# each part's displaycolor is close to the filament the user actually loads.
+PALETTE_MIN, PALETTE_MAX = 4, 8
 
 FACE_MIN, FACE_MAX, MIDDLE_MIN, THICK = 0.4, 1.0, 0.6, 3.0
 

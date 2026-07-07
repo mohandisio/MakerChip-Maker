@@ -717,13 +717,29 @@ def test_palette_add_slot(client, store):
     assert body.count("palette-slot") >= 5
 
 
-def test_palette_add_slot_beyond_max_422(client, store):
+def test_palette_add_slot_up_to_eight_then_422(client, store):
     cid = _new_chip_id(store)
-    client.post(f"/chip/{cid}/palette", data={"action": "add"})
+    for _ in range(4):  # 4 -> 8, each a 200
+        r = client.post(f"/chip/{cid}/palette", data={"action": "add"})
+        assert r.status_code == 200
+    assert len(store.get_chip(cid)["palette"]) == 8
     before = store.get_chip(cid)["palette"]
-    r = client.post(f"/chip/{cid}/palette", data={"action": "add"})
+    r = client.post(f"/chip/{cid}/palette", data={"action": "add"})  # 9th -> 422
     assert r.status_code == 422
     assert store.get_chip(cid)["palette"] == before
+
+
+def test_palette_add_button_gating_by_length(client, store):
+    cid = _new_chip_id(store)
+    body = client.get(f"/chip/{cid}/tab/general").get_data(as_text=True)
+    assert "add-slot" in body  # 4 slots: below max, button present
+    for _ in range(3):  # 4 -> 7
+        client.post(f"/chip/{cid}/palette", data={"action": "add"})
+    body = client.get(f"/chip/{cid}/tab/general").get_data(as_text=True)
+    assert "add-slot" in body  # 7 slots: still below max
+    client.post(f"/chip/{cid}/palette", data={"action": "add"})  # 7 -> 8
+    body = client.get(f"/chip/{cid}/tab/general").get_data(as_text=True)
+    assert "add-slot" not in body  # 8 slots: at max, button gone
 
 
 def test_palette_remove_slot_with_orphan_warns(client, store):

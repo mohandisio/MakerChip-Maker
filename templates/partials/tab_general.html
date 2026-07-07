@@ -24,7 +24,7 @@
         <input type="color" value="{{ hex }}" name="slot_{{ loop.index0 }}"
                hx-post="/chip/{{ chip_id }}/palette" hx-trigger="change"
                hx-include="#palette-face" hx-target="#sidebar-content" />
-        {% if doc.palette|length > 4 %}
+        {% if doc.palette|length > PALETTE_MIN %}
         <button type="button" class="remove-slot"
                 hx-post="/chip/{{ chip_id }}/palette"
                 hx-vals='{"action": "remove", "index": "{{ loop.index0 }}"}'
@@ -33,7 +33,7 @@
         {% endif %}
       </label>
       {% endfor %}
-      {% if doc.palette|length < 5 %}
+      {% if doc.palette|length < PALETTE_MAX %}
       <button type="button" class="add-slot"
               hx-post="/chip/{{ chip_id }}/palette"
               hx-vals='{"action": "add"}'
