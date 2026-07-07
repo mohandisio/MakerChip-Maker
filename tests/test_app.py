@@ -68,8 +68,11 @@ def test_index_deep_link_tab_b_activates_side_b_and_face_b(client, store):
     assert r.status_code == 200
     body = r.get_data(as_text=True)
     assert 'data-face="b"' in body
-    # Side B tab button (segmented tabs, sidebar) carries the active class
-    assert '/tab/b" hx-target="#sidebar-content"\n              class="active"' in body
+    # Side B tab button (segmented tabs, sidebar) carries the active class —
+    # whitespace-agnostic (don't couple the test to index.html's line wrapping)
+    import re
+
+    assert re.search(r'/tab/b"[^>]*class="active"', body, re.DOTALL)
 
 
 def test_index_deep_link_invalid_tab_falls_back_to_general(client, store):
