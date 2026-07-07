@@ -199,7 +199,7 @@ def test_remove_slot_from_eight_down_to_four_with_high_index_orphan():
     for c in ("#00FF00", "#0000FF", "#FF00FF", "#00FFFF"):
         doc = document.add_slot(doc, c)  # 8 slots: 0..7
     doc["faces"]["a"]["colors"]["fg"] = 7  # references the top slot
-    doc["faces"]["b"]["colors"]["bg"] = 6  # references above the removed index (7 -> stays put)
+    doc["faces"]["b"]["colors"]["bg"] = 6  # below the removed index (7) -> must stay put
 
     new_doc, warnings = document.remove_slot(doc, 7)
 
