@@ -245,15 +245,26 @@ Build order + task specs: `~/.claude/plans/given-our-current-tech-spec-md-tender
 ### Stage 5 — Quality + UX tuning
 Goal: iterate the UX toward what the user actually wants (canvas feel, region-assignment
 flow, defaults), harden edge cases, Bambu+Orca validation pass. Candidates: 3D thumbnail,
-border decoration, 8-color toggle, SVG logo input, abandoned-draft GC (every gallery Load
-forks a draft row; no cleanup path — noted by Task 8 review), deep links (?chip=X&tab=b —
+border decoration, 8-color toggle, SVG logo input, deep links (?chip=X&tab=b —
 load-copy redirect currently drops extra query params, commented in app.py).
+
+**Stage 5 progress:**
+- **Batch 1 DONE** (`ddbba20` + review follow-ups `52b62c7`, 169 tests green; spec review
+  passed — GC string-cutoff + warning math independently verified; quality APPROVED,
+  follow-ups applied): (1) **draft GC** — `Store.gc_drafts(older_than_days=7)`, swept at
+  create_app startup (count logged) AND inside create_draft (sweep lives next to its
+  cause); never touches is_draft=0; ISO-string lexicographic cutoff (why-commented).
+  (2) **QR module-size fidelity warn** — `qr_regions` returns `(pairs, module_mm)`;
+  regions warns when module×scale < NOZZLE ("likely unscannable"). (3) **QR hole-count
+  ceiling warn** — `validate.hole_ceiling_warning` (QR_HOLE_CEILING=200), gated on
+  `type=="qr"` explicitly (NOT on module_mm presence — decoupled per review so future
+  input types don't silently skip or wrongly inherit it). `_content_local` now returns
+  `(pairs, meta)` — flat, optional, single documented key; keep it flat.
+  Known: create_app(":memory:") failure surfaced at factory time (pre-existing defect,
+  verified against f895ba6 — schema never existed cross-connection; accepted).
 Planning-audit additions (2026-07-03 — specced earlier, never built):
-- **QR hole-count ceiling warn (~200)** — validate.py item from the original pre-flight
-  list; dense QR (huge URL) → slow CDT triangulation with no warning today.
-- **QR module-size fidelity warn** — TECH_SPEC §6: explicit "module < 0.4mm at current
-  scale → won't scan" warning. Generic thin-feature warn fires on scaled-down QR but says
-  "may vanish when sliced", not "unscannable" — replace/augment with the QR-specific check.
+- ~~QR hole-count ceiling warn~~ / ~~QR module-size fidelity warn~~ — **DONE, Stage 5
+  batch 1** (see Stage 5 progress below).
 - **Logo auto-suggestion deviation (decision point, not a bug)**: UX spec said "no
   auto-matching"; TECH_SPEC §3 changed it to nearest-slot *initial suggestions* (user
   reassigns freely) and that's what shipped. Revisit only if real use shows suggestions
