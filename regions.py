@@ -129,13 +129,15 @@ def _compute(doc, face, store):
 
     module_mm = meta.get("module_mm")
     if module_mm is not None:
-        scale_factor = transform.get("scale", 1.0)
-        printed_module = module_mm * scale_factor
+        printed_module = module_mm * transform.get("scale", 1.0)
         if printed_module < validate.NOZZLE:
             warnings.append(
                 f"QR modules ~{printed_module:.2f}mm at this scale — likely unscannable "
                 f"(<{validate.NOZZLE}mm)"
             )
+    # hole-density check gated on face type explicitly (message is QR-worded), NOT on
+    # module_mm presence — the two warnings have no logical reason to share a guard
+    if f["type"] == "qr":
         for _name, local in raw:
             warnings += validate.hole_ceiling_warning(local)
 

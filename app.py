@@ -23,6 +23,8 @@ with an inline <mark> and HTTP 422 (never a 500). Missing chip id -> 404; bad fa
 -> 404.
 """
 
+import logging
+
 from flask import Flask, abort, redirect, render_template, request, url_for
 
 import document
@@ -45,7 +47,9 @@ def create_app(db_path="makerchips.db"):
     # Startup sweep of abandoned drafts (Stage 5): catches drafts from a prior run that
     # never got a create_draft call in this process to piggyback the sweep off of.
     # create_draft() itself also sweeps per-call — see store.py docstring for why both.
-    store.gc_drafts()
+    swept = store.gc_drafts()
+    if swept:
+        logging.getLogger(__name__).info("swept %d abandoned draft(s)", swept)
     # height_inputs.html needs the derived middle value; expose the solver's pure fn
     # rather than threading `middle=` through every tab_general render call site.
     app.jinja_env.globals["middle"] = document.middle
