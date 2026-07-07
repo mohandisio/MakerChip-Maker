@@ -57,36 +57,40 @@ def _cache_put(key, value):
 
 
 def _content_local(doc, face, store):
-    """Raw content regions in content-local coords: [(name, geom)]. Empty for "none"."""
+    """Raw content regions in content-local coords: ([(name, geom)], meta). `meta` carries
+    input-type-specific extras the caller needs beyond geometry — currently only
+    qr's module_mm (for the module-size fidelity warning); empty dict otherwise."""
     f = doc["faces"][face]
     ftype = f["type"]
     content = f.get("content") or {}
 
     if ftype == "none":
-        return []
+        return [], {}
     if ftype == "qr":
         url = content.get("url")
         if not url:  # missing/empty content -> treat as none (not an error)
-            return []
-        return inputs.qr_regions(url)
+            return [], {}
+        pairs, module_mm = inputs.qr_regions(url)
+        return pairs, {"module_mm": module_mm}
     if ftype == "text":
         text = content.get("text")
         if text is None or text == "":
-            return []
-        return inputs.text_regions(
+            return [], {}
+        pairs = inputs.text_regions(
             text,
             family=content.get("font", "DejaVu Sans"),
             size=content.get("size", 10),
         )
+        return pairs, {}
     if ftype == "logo":
         sha = content.get("asset")
         if not sha:
-            return []
+            return [], {}
         if store is None:
             raise inputs.InputError("logo face needs a Store to load the asset")
         data, _mime = store.get_asset(sha)
         pairs, _suggestions = inputs.image_regions(data, n_colors=content.get("n_colors", 4))
-        return pairs
+        return pairs, {}
     raise inputs.InputError(f"unknown face type {ftype!r}")
 
 
@@ -121,7 +125,19 @@ def _compute(doc, face, store):
         thickness = max_thickness
     content_area = Point(0, 0).buffer(R_DISC - thickness, quad_segs=128)
 
-    raw = _content_local(doc, face, store)
+    raw, meta = _content_local(doc, face, store)
+
+    module_mm = meta.get("module_mm")
+    if module_mm is not None:
+        scale_factor = transform.get("scale", 1.0)
+        printed_module = module_mm * scale_factor
+        if printed_module < validate.NOZZLE:
+            warnings.append(
+                f"QR modules ~{printed_module:.2f}mm at this scale — likely unscannable "
+                f"(<{validate.NOZZLE}mm)"
+            )
+        for _name, local in raw:
+            warnings += validate.hole_ceiling_warning(local)
 
     # transform + clip each content region; keep local (untransformed) for the SVG
     content = []

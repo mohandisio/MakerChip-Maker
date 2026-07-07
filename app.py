@@ -42,6 +42,10 @@ def create_app(db_path="makerchips.db"):
     app = Flask(__name__)
     app.config["DB_PATH"] = db_path
     store = Store(db_path)
+    # Startup sweep of abandoned drafts (Stage 5): catches drafts from a prior run that
+    # never got a create_draft call in this process to piggyback the sweep off of.
+    # create_draft() itself also sweeps per-call — see store.py docstring for why both.
+    store.gc_drafts()
     # height_inputs.html needs the derived middle value; expose the solver's pure fn
     # rather than threading `middle=` through every tab_general render call site.
     app.jinja_env.globals["middle"] = document.middle

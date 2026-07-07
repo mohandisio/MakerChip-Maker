@@ -182,3 +182,66 @@ def test_get_chip_meta_saved(db):
 def test_get_chip_meta_missing_raises_keyerror(db):
     with pytest.raises(KeyError):
         db.get_chip_meta(999)
+
+
+# ---------- draft GC ----------
+
+
+def _age(db, chip_id, days):
+    """Backdate a row's `updated` column directly via SQL (simulates an old draft)."""
+    import sqlite3
+    from datetime import UTC, datetime, timedelta
+
+    stale = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    conn = sqlite3.connect(db.path)
+    conn.execute("UPDATE chips SET updated = ? WHERE id = ?", (stale, chip_id))
+    conn.commit()
+    conn.close()
+
+
+def test_gc_drafts_sweeps_old_draft(db):
+    doc = document.new_doc()
+    chip_id = db.create_draft(doc)
+    _age(db, chip_id, days=10)
+
+    deleted = db.gc_drafts(older_than_days=7)
+
+    assert deleted == 1
+    with pytest.raises(KeyError):
+        db.get_chip(chip_id)
+
+
+def test_gc_drafts_keeps_fresh_draft(db):
+    doc = document.new_doc()
+    chip_id = db.create_draft(doc)  # fresh, updated == now
+
+    deleted = db.gc_drafts(older_than_days=7)
+
+    assert deleted == 0
+    db.get_chip(chip_id)  # still there, no raise
+
+
+def test_gc_drafts_never_sweeps_saved_chip_regardless_of_age(db):
+    doc = document.new_doc()
+    chip_id = db.create_draft(doc)
+    db.save_to_gallery(chip_id, "keeper")
+    _age(db, chip_id, days=365)
+
+    deleted = db.gc_drafts(older_than_days=7)
+
+    assert deleted == 0
+    db.get_chip(chip_id)  # still there, no raise
+
+
+def test_gc_drafts_returns_count_of_multiple(db):
+    doc = document.new_doc()
+    old1 = db.create_draft(doc)
+    old2 = db.create_draft(doc)
+    fresh = db.create_draft(doc)
+    _age(db, old1, days=8)
+    _age(db, old2, days=30)
+
+    deleted = db.gc_drafts(older_than_days=7)
+
+    assert deleted == 2
+    db.get_chip(fresh)  # untouched

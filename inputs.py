@@ -3,9 +3,11 @@ inputs.py — the three input types, each collapsing to palette-agnostic 2D regi
 
 Palette-decoupled (Stage 4): inputs return region NAMES + geometry only, never colors.
 Color comes from the doc palette at render/bake time (recolor never regenerates geometry).
-  qr_regions / text_regions -> [("fg", geom)]   (bg is implicit: disc minus fg, in regions.py)
-  image_regions             -> ([("img0", g0), ...], {"img0": (r,g,b), ...})
-                               the rgb dict is a *suggested* initial assignment only.
+  qr_regions   -> ([("fg", geom)], module_mm)   module_mm lets regions.py warn when the
+                  face transform's scale shrinks modules below the nozzle width (Stage 5).
+  text_regions -> [("fg", geom)]   (bg is implicit: disc minus fg, in regions.py)
+  image_regions -> ([("img0", g0), ...], {"img0": (r,g,b), ...})
+                    the rgb dict is a *suggested* initial assignment only.
 
 `data` for image_regions accepts a path OR raw bytes (web uploads aren't paths).
 
@@ -73,7 +75,9 @@ def fit_to_disc(geom, margin=0.9):
 
 
 def qr_regions(url, fit_dia=28.0):
-    """URL/string -> [("fg", geom)]. Background is implicit (regions.py: disc minus fg)."""
+    """URL/string -> ([("fg", geom)], module_mm). Background is implicit (regions.py: disc
+    minus fg). module_mm is the as-generated module width at fit_dia, before the face
+    transform's scale is applied — regions.py multiplies by scale to warn on fidelity."""
     import segno
 
     qr = segno.make(url, error="m")
@@ -98,7 +102,7 @@ def qr_regions(url, fit_dia=28.0):
         module,
         len(getattr(geom, "geoms", [geom])),
     )
-    return [("fg", geom)]
+    return [("fg", geom)], module
 
 
 # ---------- Text ----------

@@ -9,6 +9,7 @@ from shapely.geometry import MultiPolygon, Polygon
 
 MIN_AREA = 0.05  # mm^2 — drop sub-printable specks
 NOZZLE = 0.4  # mm — features thinner than this vanish in slicing
+QR_HOLE_CEILING = 200  # interior rings above this -> CDT triangulation gets slow
 
 
 def _polys(geom):
@@ -44,6 +45,18 @@ def feature_warnings(geom, nozzle=NOZZLE):
             warns.append(f"feature ~<{nozzle}mm — may vanish when sliced")
             break
     return warns
+
+
+def hole_ceiling_warning(geom, ceiling=QR_HOLE_CEILING):
+    """Warn when a geometry has more interior rings (holes) than `ceiling` — a proxy for
+    "dense QR from a long URL," where CDT triangulation gets slow. Single warning, not
+    per-hole."""
+    n_holes = sum(len(p.interiors) for p in _polys(geom))
+    if n_holes > ceiling:
+        return [
+            f"{n_holes} holes exceeds {ceiling} — triangulation will be slow; try a shorter URL"
+        ]
+    return []
 
 
 def check_regions(pairs):

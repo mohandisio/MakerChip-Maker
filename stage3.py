@@ -48,7 +48,8 @@ def main(argv):
     print(f"=== STAGE 3: {kind} ===")
     try:
         if kind == "qr":
-            colored, background = _qr_text_colors(inputs.qr_regions(content))
+            pairs, _module_mm = inputs.qr_regions(content)
+            colored, background = _qr_text_colors(pairs)
         elif kind == "text":
             colored, background = _qr_text_colors(inputs.text_regions(content))
         elif kind == "image":

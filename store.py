@@ -10,7 +10,7 @@ migration machinery. Assets are content-addressed (sha256) so re-uploads dedupe 
 import hashlib
 import json
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import document
 
@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS assets (
   bytes  BLOB NOT NULL
 );
 """
+
+DRAFT_TTL_DAYS = 7  # abandoned drafts (every GET / and gallery Load forks one) age out
 
 
 def _now():
@@ -60,7 +62,29 @@ class Store:
                 (doc.get("name", "untitled"), json.dumps(doc), now, now),
             )
             conn.commit()
-            return cur.lastrowid
+            new_id = cur.lastrowid
+        finally:
+            conn.close()
+        # Sweep here too (not just app startup): every draft-creating action is exactly
+        # the thing that grows the table, so the cleanup stays next to its own cause
+        # instead of a route-level call site that would need to remember to invoke it.
+        self.gc_drafts()
+        return new_id
+
+    def gc_drafts(self, older_than_days=DRAFT_TTL_DAYS):
+        """Delete abandoned drafts (is_draft=1) last updated more than `older_than_days`
+        ago. Never touches gallery chips (is_draft=0). Returns the deleted count.
+
+        Cutoff is compared as a plain string against `updated`: both are ISO-8601 UTC
+        timestamps from `_now()`, and ISO-8601 sorts lexicographically the same as
+        chronologically, so no datetime parsing is needed on the stored value.
+        """
+        cutoff = (datetime.now(UTC) - timedelta(days=older_than_days)).isoformat()
+        conn = self._connect()
+        try:
+            cur = conn.execute("DELETE FROM chips WHERE is_draft = 1 AND updated < ?", (cutoff,))
+            conn.commit()
+            return cur.rowcount
         finally:
             conn.close()
 

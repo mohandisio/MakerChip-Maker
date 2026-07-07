@@ -145,6 +145,41 @@ def test_qr_face_has_fg_and_bg():
     assert fg.geom.within(Point(0, 0).buffer(20.001))
 
 
+def test_qr_small_scale_warns_module_fidelity():
+    d = document.new_doc()
+    d["faces"]["a"]["type"] = "qr"
+    d["faces"]["a"]["content"] = {"url": "https://example.com"}
+    d["faces"]["a"]["transform"]["scale"] = 0.05  # shrink modules well below nozzle width
+
+    regions.clear_cache()
+    _regs, warnings = regions.face_regions(d, "a")
+
+    assert any("unscannable" in w for w in warnings)
+
+
+def test_qr_default_scale_no_module_fidelity_warning():
+    d = document.new_doc()
+    d["faces"]["a"]["type"] = "qr"
+    d["faces"]["a"]["content"] = {"url": "https://example.com"}
+    # default transform scale == 1.0
+
+    regions.clear_cache()
+    _regs, warnings = regions.face_regions(d, "a")
+
+    assert not any("unscannable" in w for w in warnings)
+
+
+def test_qr_normal_url_no_hole_ceiling_warning():
+    d = document.new_doc()
+    d["faces"]["a"]["type"] = "qr"
+    d["faces"]["a"]["content"] = {"url": "https://example.com"}
+
+    regions.clear_cache()
+    _regs, warnings = regions.face_regions(d, "a")
+
+    assert not any("hole" in w.lower() for w in warnings)
+
+
 def test_empty_content_treated_as_none():
     d = document.new_doc()
     d["faces"]["a"]["type"] = "qr"

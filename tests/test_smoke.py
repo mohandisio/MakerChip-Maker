@@ -16,11 +16,10 @@ import inputs
 
 def test_qr_end_to_end(tmp_path):
     out = str(tmp_path / "smoke.3mf")
-    # inputs is palette-agnostic now: qr -> [("fg", geom)]; map colors here (as the CLI does)
-    colored = [
-        (name, chip.COLORS["Black"], geom)
-        for name, geom in inputs.qr_regions("https://example.com/smoke")
-    ]
+    # inputs is palette-agnostic now: qr -> ([("fg", geom)], module_mm); map colors here
+    # (as the CLI does). module_mm unused by this smoke test.
+    pairs, _module_mm = inputs.qr_regions("https://example.com/smoke")
+    colored = [(name, chip.COLORS["Black"], geom) for name, geom in pairs]
     background = ("White", chip.COLORS["White"])
     parts = chip.bake(colored, background, ("Grey", chip.COLORS["Grey"]), out)
 
