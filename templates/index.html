@@ -20,7 +20,12 @@
               class="{{ 'active' if active_tab == 'b' }}">Side B</button>
     </div>
     <div id="sidebar-content">
+      {% if active_tab in ("a", "b") %}
+      {% set f = active_tab %}
+      {% include "partials/tab_side.html" %}
+      {% else %}
       {% include "partials/tab_general.html" %}
+      {% endif %}
     </div>
   </aside>
 

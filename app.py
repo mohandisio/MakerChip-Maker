@@ -74,13 +74,21 @@ def create_app(db_path="makerchips.db"):
         Shared with routes_face.py / routes_general.py via register(..., oob_canvas=...)."""
         return render_template("partials/canvas.html", **canvas_ctx(chip_id, doc, face, oob=True))
 
-    def full_page(chip_id, doc, face="a", **extra):
-        """Render the complete app shell (index.html), general tab active. Used by index
-        and by routes_export's error path — export is a plain browser POST (not htmx), so
-        a bake failure must answer with the whole page (inline <mark>, panel open), or the
-        user lands on a bare unstyled fragment with no sidebar/canvas."""
+    def full_page(chip_id, doc, face="a", active_tab="general", **extra):
+        """Render the complete app shell (index.html). Used by index (active_tab may be a
+        deep-linked side tab) and by routes_export's error path — export is a plain browser
+        POST (not htmx), so a bake failure must answer with the whole page (inline <mark>,
+        panel open), or the user lands on a bare unstyled fragment with no sidebar/canvas
+        (export always uses the general tab, i.e. the default)."""
         canvas = canvas_ctx(chip_id, doc, face, oob=False)
-        return render_template("index.html", doc=doc, active_tab="general", **canvas, **extra)
+        return render_template(
+            "index.html",
+            doc=doc,
+            active_tab=active_tab,
+            fonts=routes_face.FONTS,
+            **canvas,
+            **extra,
+        )
 
     render_side = routes_face.register(app, store, oob_canvas=oob_canvas)
     routes_general.register(app, store, oob_canvas=oob_canvas)
@@ -91,6 +99,14 @@ def create_app(db_path="makerchips.db"):
 
     @app.get("/")
     def index():
+        # Deep link (Stage 5): ?tab=a|b activates that side tab + shows its face on the
+        # canvas; ?tab=general is today's default. An invalid/missing tab falls back to
+        # "general" silently rather than 404ing — a mistyped or stale bookmark should still
+        # open the chip, just without the requested tab.
+        tab_arg = request.args.get("tab")
+        active_tab = tab_arg if tab_arg in TABS else "general"
+        face = active_tab if active_tab in ("a", "b") else "a"
+
         chip_arg = request.args.get("chip")
         if chip_arg:
             try:
@@ -112,13 +128,17 @@ def create_app(db_path="makerchips.db"):
             if not meta["is_draft"]:
                 chip_id = store.create_draft(doc)
                 doc = store.get_chip(chip_id)
-                # only ?chip= survives the redirect — intentional; nothing links here
-                # with extra params (revisit if Stage 5 adds deep links like &tab=b)
+                # Only `tab` survives the redirect alongside the new chip id — still no
+                # blanket param passthrough, but a deep-linked tab should keep pointing at
+                # the same side after the copy-on-load redirect (else &tab=b silently
+                # reverts to General on every gallery load).
+                if tab_arg in TABS:
+                    return redirect(url_for("index", chip=chip_id, tab=tab_arg))
                 return redirect(url_for("index", chip=chip_id))
         else:
             chip_id = store.create_draft(document.new_doc())
             doc = store.get_chip(chip_id)
-        return full_page(chip_id, doc)
+        return full_page(chip_id, doc, face=face, active_tab=active_tab)
 
     @app.get("/chip/<int:chip_id>/tab/<name>")
     def tab(chip_id, name):

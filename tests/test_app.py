@@ -59,6 +59,34 @@ def test_index_unknown_chip_404(client):
     assert r.status_code == 404
 
 
+# --- deep links (?tab=) --------------------------------------------------------------------
+
+
+def test_index_deep_link_tab_b_activates_side_b_and_face_b(client, store):
+    cid = _new_chip_id(store)
+    r = client.get(f"/?chip={cid}&tab=b")
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert 'data-face="b"' in body
+    # Side B tab button (segmented tabs, sidebar) carries the active class
+    assert '/tab/b" hx-target="#sidebar-content"\n              class="active"' in body
+
+
+def test_index_deep_link_invalid_tab_falls_back_to_general(client, store):
+    cid = _new_chip_id(store)
+    r = client.get(f"/?chip={cid}&tab=garbage")
+    assert r.status_code == 200  # fallback, not a 404 on a mistyped bookmark
+    body = r.get_data(as_text=True)
+    assert 'data-face="a"' in body
+
+
+def test_index_no_tab_unchanged_behavior(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert 'data-face="a"' in body
+
+
 def test_tab_routes(client, store):
     cid = _new_chip_id(store)
     for name in ("general", "a", "b"):

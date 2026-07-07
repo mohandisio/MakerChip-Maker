@@ -187,6 +187,24 @@ def test_gallery_chip_load_creates_new_draft_and_redirects(client, store):
     assert follow.status_code == 200
 
 
+def test_gallery_chip_load_copy_redirect_preserves_tab(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/save", data={"name": "gallery chip"})
+
+    r = client.get(f"/?chip={cid}&tab=b")
+    assert r.status_code == 302
+    location = r.headers["Location"]
+    assert f"chip={cid}" not in location
+    assert "tab=b" in location
+
+    new_id = int(location.rsplit("chip=", 1)[1].split("&")[0])
+    follow = client.get(location)
+    assert follow.status_code == 200
+    body = follow.get_data(as_text=True)
+    assert 'data-face="b"' in body
+    assert new_id != cid
+
+
 def test_gallery_chip_load_copy_edits_do_not_mutate_original(client, store):
     cid = _new_chip_id(store)
     _seed_qr(client, cid)
