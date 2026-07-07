@@ -245,10 +245,18 @@ Build order + task specs: `~/.claude/plans/given-our-current-tech-spec-md-tender
 ### Stage 5 — Quality + UX tuning
 Goal: iterate the UX toward what the user actually wants (canvas feel, region-assignment
 flow, defaults), harden edge cases, Bambu+Orca validation pass. Candidates: 3D thumbnail,
-border decoration, 8-color toggle, SVG logo input, deep links (?chip=X&tab=b —
-load-copy redirect currently drops extra query params, commented in app.py).
+border decoration, 8-color toggle, SVG logo input. ~~Deep links~~ (DONE, batch 2).
 
 **Stage 5 progress:**
+- **Batch 2 DONE** (`cbd6650` + test hardening `36b03f5`, 173 tests green; combined
+  spec+quality review APPROVED, live-verified): (1) **deep links** — `?chip=X&tab=a|b`
+  opens that side tab + face; invalid/missing tab falls back to general silently
+  (bookmarks shouldn't 404); load-copy redirect preserves a VALID tab only (no blanket
+  param passthrough). index.html conditionally includes tab_side for deep-linked side
+  tabs; full_page gained active_tab + fonts. (2) **requirements.txt retired** — deleted;
+  pyproject.toml + uv.lock own deps (Makefile targets already used uv; historical doc
+  mentions left as history). Review ding: implementer claimed "no Makefile exists" —
+  false but harmless (untouched); report-accuracy lesson reinforced.
 - **Batch 1 DONE** (`ddbba20` + review follow-ups `52b62c7`, 169 tests green; spec review
   passed — GC string-cutoff + warning math independently verified; quality APPROVED,
   follow-ups applied): (1) **draft GC** — `Store.gc_drafts(older_than_days=7)`, swept at
