@@ -24,6 +24,27 @@ LOGO_MAX_BYTES = 5 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
+def _sniff_svg(data):
+    """Content-sniff SVG: bytes starting (after optional BOM/whitespace) with `<?xml` or
+    `<svg`. Filename/content-type aren't trusted (same policy as the PNG magic check)."""
+    head = data.lstrip(b"\xef\xbb\xbf").lstrip()  # strip UTF-8 BOM, then whitespace
+    return head.startswith(b"<?xml") or head.startswith(b"<svg")
+
+
+def _seed_logo_colors(pairs, suggestions, palette):
+    """Suggested rgb -> nearest palette slot per region; shared by the PNG and SVG logo
+    branches (same seeding rule, only the upstream region source differs)."""
+    colors = {}
+    for name, _geom in pairs:
+        rgb = suggestions.get(name)
+        colors[name] = document.nearest_slot(rgb, palette) if rgb else 0
+    # "bg" has no suggested rgb (regions.py computes it as content-area minus content) --
+    # always default it to slot 1 (the default palette's white slot) rather than trying to
+    # infer a "background-ish" color; keeps this simple and matches QR/text's bg=slot 1.
+    colors["bg"] = 1
+    return colors
+
+
 def register(app, store, *, oob_canvas):
     """Wire up face-scoped routes. `oob_canvas(chip_id, doc, face)` is shared with
     routes_general (and app.py's index/tab) so there is exactly one spelling of "render
@@ -128,41 +149,45 @@ def register(app, store, *, oob_canvas):
         if ftype == "logo":
             upload = request.files.get("file")
             if upload is None or upload.filename == "":
-                return render_error_side(chip_id, doc, f, "choose a PNG file")
+                return render_error_side(chip_id, doc, f, "choose a PNG or SVG file")
             data = upload.read()
             if not data:
-                return render_error_side(chip_id, doc, f, "choose a PNG file")
+                return render_error_side(chip_id, doc, f, "choose a PNG or SVG file")
             if len(data) > LOGO_MAX_BYTES:
                 return render_error_side(chip_id, doc, f, "file too large (max 5 MB)")
-            if not data.startswith(PNG_MAGIC):  # magic bytes, not filename/content-type
-                return render_error_side(chip_id, doc, f, "file must be a PNG image")
-            try:
-                n_colors = int(request.form.get("n_colors", 4))
-            except ValueError:
-                return render_error_side(chip_id, doc, f, "invalid n_colors")
-            n_colors = min(max(n_colors, 2), 5)
 
-            # Deliberate double image_regions cost per upload: this call (for the rgb
-            # suggestions) + the cache-miss recompute inside regions.face_regions during
-            # render_side. Accepted: single-user, small images; suggestions are color data
-            # and don't belong in the palette-agnostic regions/inputs seam or its cache key.
-            try:
-                pairs, suggestions = inputs.image_regions(data, n_colors=n_colors)
-            except InputError as e:
-                return render_error_side(chip_id, doc, f, str(e))
+            is_svg = _sniff_svg(data)
+            is_png = data.startswith(PNG_MAGIC)
+            if not is_svg and not is_png:  # magic/content bytes, not filename/content-type
+                return render_error_side(chip_id, doc, f, "file must be a PNG or SVG image")
 
-            sha = store.put_asset(data, "image/png")
-            face["content"] = {"asset": sha, "n_colors": n_colors}
-            colors = {}
-            for name, _geom in pairs:
-                rgb = suggestions.get(name)
-                colors[name] = document.nearest_slot(rgb, doc["palette"]) if rgb else 0
-            # "bg" has no suggested rgb (regions.py computes it as content-area minus
-            # content) -- always default it to slot 1 (the default palette's white slot)
-            # rather than trying to infer a "background-ish" color; keeps this simple and
-            # matches the QR/text default of bg=slot 1.
-            colors["bg"] = 1
-            face["colors"] = colors
+            if is_svg:
+                try:
+                    pairs, suggestions = inputs.svg_regions(data)
+                except InputError as e:
+                    return render_error_side(chip_id, doc, f, str(e))
+                sha = store.put_asset(data, "image/svg+xml")
+                face["content"] = {"asset": sha, "kind": "svg"}
+            else:
+                try:
+                    n_colors = int(request.form.get("n_colors", 4))
+                except ValueError:
+                    return render_error_side(chip_id, doc, f, "invalid n_colors")
+                n_colors = min(max(n_colors, 2), 5)
+
+                # Deliberate double image_regions cost per upload: this call (for the rgb
+                # suggestions) + the cache-miss recompute inside regions.face_regions
+                # during render_side. Accepted: single-user, small images; suggestions
+                # are color data and don't belong in the palette-agnostic regions/inputs
+                # seam or its cache key.
+                try:
+                    pairs, suggestions = inputs.image_regions(data, n_colors=n_colors)
+                except InputError as e:
+                    return render_error_side(chip_id, doc, f, str(e))
+                sha = store.put_asset(data, "image/png")
+                face["content"] = {"asset": sha, "n_colors": n_colors, "kind": "png"}
+
+            face["colors"] = _seed_logo_colors(pairs, suggestions, doc["palette"])
             store.update_doc(chip_id, doc)
             return render_side(chip_id, doc, f)  # owns the InputError catch
 

@@ -2,6 +2,7 @@
 
 `png_bytes` is a factory fixture (call it to build a tiny two-color test PNG) shared by
 test_app.py and test_regions.py — the single spelling of "make me an uploadable PNG".
+`svg_bytes` is the SVG analogue for the Stage 5 batch 4 svg logo input.
 """
 
 import io
@@ -24,5 +25,22 @@ def png_bytes():
         buf = io.BytesIO()
         img.save(buf, format="PNG")
         return buf.getvalue()
+
+    return make
+
+
+@pytest.fixture
+def svg_bytes():
+    """Factory: svg_bytes() -> minimal SVG bytes. Two rects (red, blue) + a green
+    evenodd square-with-hole (ring-in-ring), each a distinct fill -> 3 regions."""
+
+    def make():
+        svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<rect x="10" y="10" width="20" height="20" fill="#ff0000"/>
+<circle cx="70" cy="20" r="10" fill="rgb(0,0,255)"/>
+<path fill="green" fill-rule="evenodd"
+      d="M30,60 L70,60 L70,90 L30,90 Z M40,70 L60,70 L60,80 L40,80 Z"/>
+</svg>"""
+        return svg.encode("utf-8")
 
     return make

@@ -223,6 +223,7 @@ def test_logo_content_end_to_end(client, store, png_bytes):
     doc = store.get_chip(cid)
     face = doc["faces"]["a"]
     assert face["content"]["n_colors"] == 2
+    assert face["content"]["kind"] == "png"
     assert "asset" in face["content"] and face["content"]["asset"]
     assert "bg" in face["colors"]
     assert any(k.startswith("img") for k in face["colors"])
@@ -343,6 +344,59 @@ def test_type_switch_away_from_logo_resets_content(client, store, png_bytes):
     doc = store.get_chip(cid)
     assert doc["faces"]["a"]["content"] == {}
     assert doc["faces"]["a"]["colors"] == {}
+
+
+# --- SVG logo content (Stage 5 batch 4) -----------------------------------------------
+
+
+def test_svg_logo_content_end_to_end(client, store, svg_bytes):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    data = {"file": (io.BytesIO(svg_bytes()), "logo.svg", "image/svg+xml")}
+    r = client.post(f"/chip/{cid}/face/a/content", data=data, content_type="multipart/form-data")
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert 'data-region="img0"' in body
+    doc = store.get_chip(cid)
+    face = doc["faces"]["a"]
+    assert face["content"]["kind"] == "svg"
+    assert "asset" in face["content"] and face["content"]["asset"]
+    assert "bg" in face["colors"]
+    assert any(k.startswith("img") for k in face["colors"])
+    assert face["colors"]["bg"] == 1
+
+
+def test_svg_logo_unparseable_422(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    garbage = b"<svg this is not valid xml at all"
+    data = {"file": (io.BytesIO(garbage), "logo.svg", "image/svg+xml")}
+    r = client.post(f"/chip/{cid}/face/a/content", data=data, content_type="multipart/form-data")
+    assert r.status_code == 422
+    assert "<mark" in r.get_data(as_text=True)
+
+
+def test_svg_logo_no_fillable_paths_422(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg"><rect fill="none" width="1" height="1"/></svg>'
+    data = {"file": (io.BytesIO(svg), "logo.svg", "image/svg+xml")}
+    r = client.post(f"/chip/{cid}/face/a/content", data=data, content_type="multipart/form-data")
+    assert r.status_code == 422
+    assert "<mark" in r.get_data(as_text=True)
+
+
+def test_svg_logo_asset_round_trips(client, store, svg_bytes):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    svg = svg_bytes()
+    data = {"file": (io.BytesIO(svg), "logo.svg", "image/svg+xml")}
+    client.post(f"/chip/{cid}/face/a/content", data=data, content_type="multipart/form-data")
+    sha = store.get_chip(cid)["faces"]["a"]["content"]["asset"]
+    r = client.get(f"/asset/{sha}")
+    assert r.status_code == 200
+    assert r.mimetype == "image/svg+xml"
+    assert r.data == svg
 
 
 def test_colors_recolor(client, store):

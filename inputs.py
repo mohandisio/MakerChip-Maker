@@ -179,3 +179,187 @@ def image_regions(data, n_colors=4):
         suggestions[name] = rgb
     log.info("image -> %d color regions (quantized to %d, %dx%dpx)", len(pairs), n_colors, H, W)
     return pairs, suggestions
+
+
+# ---------- Image / logo: SVG ----------
+
+CURVE_SAMPLES = 24  # fixed samples/segment for curves+arcs; adaptive subdivision is YAGNI
+
+# ~16 basic CSS/SVG color keywords (deliberately not the full 147-name CSS4 table —
+# covers what hand-authored/simple-export SVGs actually use).
+_NAMED_COLORS = {
+    "black": (0, 0, 0),
+    "white": (255, 255, 255),
+    "red": (255, 0, 0),
+    "green": (0, 128, 0),
+    "blue": (0, 0, 255),
+    "yellow": (255, 255, 0),
+    "cyan": (0, 255, 255),
+    "magenta": (255, 0, 255),
+    "gray": (128, 128, 128),
+    "grey": (128, 128, 128),
+    "orange": (255, 165, 0),
+    "purple": (128, 0, 128),
+    "brown": (165, 42, 42),
+    "pink": (255, 192, 203),
+    "lime": (0, 255, 0),
+    "navy": (0, 0, 128),
+    "teal": (0, 128, 128),
+    "silver": (192, 192, 192),
+    "maroon": (128, 0, 0),
+    "olive": (128, 128, 0),
+}
+
+
+def _parse_fill(value):
+    """SVG fill value -> (r,g,b) or None (none/missing/unsupported -> skip, don't guess)."""
+    if not value:
+        return None
+    v = value.strip().lower()
+    if v == "none":
+        return None
+    if v.startswith("#"):
+        h = v[1:]
+        try:
+            if len(h) == 3:
+                return tuple(int(c * 2, 16) for c in h)
+            if len(h) == 6:
+                return tuple(int(h[i : i + 2], 16) for i in (0, 2, 4))
+        except ValueError:
+            return None
+        return None
+    if v.startswith("rgb(") and v.endswith(")"):
+        parts = v[4:-1].split(",")
+        try:
+            return tuple(int(round(float(p.strip().rstrip("%")))) for p in parts[:3])
+        except ValueError:
+            return None
+    return _NAMED_COLORS.get(v)
+
+
+def _resolve_fill(element, parent_map):
+    """Walk element -> ancestors for the nearest `fill` (attr or inline style), since
+    xml.etree elements returned by svgpathtools don't carry a parent pointer directly."""
+    node = element
+    while node is not None:
+        style = node.get("style")
+        if style:
+            for decl in style.split(";"):
+                if ":" not in decl:
+                    continue
+                k, v = decl.split(":", 1)
+                if k.strip() == "fill":
+                    return v.strip()
+        fill = node.get("fill")
+        if fill is not None:
+            return fill
+        node = parent_map.get(node)
+    return None  # no fill anywhere in the ancestor chain -> SVG default is black, but we
+    # treat "genuinely unspecified" as skip rather than assuming black (see docstring)
+
+
+def _sample_segment(seg):
+    """Segment (Line/Cubic/Quadratic/Arc) -> list of (x,y) points, start exclusive."""
+    n = 1 if type(seg).__name__ == "Line" else CURVE_SAMPLES
+    pts = []
+    for i in range(1, n + 1):
+        p = seg.point(i / n)
+        pts.append((p.real, p.imag))
+    return pts
+
+
+def svg_regions(data, max_paths=200):
+    """SVG -> ([("img0", geom), ...], {"img0": (r,g,b), ...}) — mirrors image_regions'
+    return shape so the rest of the app (route/regions/bake) stays type-agnostic between
+    raster and vector logos. Region names reuse the "imgN" scheme (not "svgN"): naming is
+    just a label here, and every downstream consumer (templates, tests, bake) already
+    expects the logo-face convention, so there's no reason to fork it.
+
+    Pipeline: parse paths with their resolved fill + baked-in transform (svgpathtools'
+    Document.paths() applies group `transform` attrs) -> sample each segment to a polyline
+    (lines exactly, curves/arcs at CURVE_SAMPLES fixed points -- adaptive subdivision is
+    YAGNI for logo-sized input) -> each closed subpath is a ring -> rings belonging to ONE
+    path element go through assemble() (even-odd), matching SVG's `fill-rule: evenodd`.
+
+    KNOWN LIMITATION: SVGs authored with the nonzero winding rule (the SVG default) for
+    self-overlapping paths may render holes differently than intended -- evenodd is the
+    only rule assemble() implements (shared with text/image). Simple shapes (no
+    self-overlap) are unaffected.
+
+    Same-fill paths across the whole document are unioned into one region. `data` is raw
+    bytes/str SVG source (web uploads aren't paths, but a path also works via
+    `Document(path)` for CLI/local use).
+    """
+    import xml.etree.ElementTree as ET
+
+    import svgpathtools as spt
+
+    if isinstance(data, (bytes, bytearray)):
+        try:
+            data = data.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise InputError(f"SVG is not valid UTF-8: {e}") from e
+    is_source = isinstance(data, str) and ("<svg" in data.lower() or "<?xml" in data)
+    try:
+        doc = spt.Document.from_svg_string(data) if is_source else spt.Document(data)
+    except ET.ParseError as e:  # malformed XML -- bad user upload, not a crash
+        raise InputError(f"SVG is not well-formed XML: {e}") from e
+
+    root = doc.tree.getroot()
+    parent_map = {c: p for p in root.iter() for c in p}
+    try:
+        paths = doc.paths()
+    except Exception as e:
+        # svgpathtools doesn't raise a narrow/documented exception for malformed `d`
+        # path data (e.g. TypeError deep in its parser) -- catch broadly here since this
+        # is exactly the "degenerate user input" this module exists to convert cleanly.
+        raise InputError(f"SVG path data could not be parsed: {e}") from e
+    if len(paths) > max_paths:
+        raise InputError(f"SVG has {len(paths)} paths, over the {max_paths} limit")
+
+    by_color = {}  # (r,g,b) -> list of shapely polygons
+    for p in paths:
+        fill_str = _resolve_fill(p.element, parent_map)
+        rgb = _parse_fill(fill_str)
+        if rgb is None:
+            if fill_str is not None and fill_str.strip().lower() != "none":
+                log.warning("SVG path with unsupported fill %r skipped", fill_str)
+            continue
+        rings = []
+        for sub in p.continuous_subpaths():
+            if not sub.isclosed():
+                continue  # open subpaths have no fillable area
+            pts = [(sub[0].start.real, sub[0].start.imag)]
+            for seg in sub:
+                pts.extend(_sample_segment(seg))
+            rings.append(pts)
+        if not rings:
+            continue
+        geom = assemble(rings)
+        if geom.is_empty or geom.area <= 0:
+            continue
+        by_color.setdefault(rgb, []).append(geom)
+
+    if not by_color:
+        raise InputError("no fillable paths in SVG")
+
+    # SVG y is down, doc space y is up -- flip before the shared center+fit transform
+    # (image_regions flips per-contour during (row,col)->(x,y) conversion; here it's
+    # cleaner to flip once per merged region since paths are already in (x,y)).
+    raw = []
+    for i, (rgb, polys) in enumerate(by_color.items()):
+        geom = unary_union(polys)
+        geom = scale(geom, xfact=1.0, yfact=-1.0, origin=(0, 0))
+        raw.append((f"img{i}", rgb, geom))
+
+    allbounds = unary_union([g for _, _, g in raw]).bounds
+    cx, cy = (allbounds[0] + allbounds[2]) / 2, (allbounds[1] + allbounds[3]) / 2
+    span = max(allbounds[2] - allbounds[0], allbounds[3] - allbounds[1])
+    f = (2 * chip.R_DISC * 0.95) / span
+    pairs, suggestions = [], {}
+    for name, rgb, g in raw:
+        g = scale(translate(g, -cx, -cy), xfact=f, yfact=f, origin=(0, 0))
+        pairs.append((name, g))
+        suggestions[name] = rgb
+    log.info("svg -> %d color regions (%d paths)", len(pairs), len(paths))
+    return pairs, suggestions

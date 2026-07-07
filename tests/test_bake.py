@@ -115,6 +115,24 @@ def test_logo_face_bake_with_store(tmp_path, png_bytes):
     assert all(m.is_watertight for m in _load_parts(out).values())
 
 
+def test_svg_logo_face_bake_with_store(tmp_path, svg_bytes):
+    # Same shape as test_logo_face_bake_with_store but for the vector (SVG) logo path --
+    # confirms bake_chip -> regions.face_regions -> inputs.svg_regions is watertight too.
+    store = Store(str(tmp_path / "bake_svg_test.db"))
+    sha = store.put_asset(svg_bytes(), "image/svg+xml")
+
+    doc = _doc()
+    doc["faces"]["a"]["type"] = "logo"
+    doc["faces"]["a"]["content"] = {"asset": sha, "kind": "svg"}
+    doc["faces"]["a"]["colors"] = {"img0": 0, "img1": 2, "img2": 3, "bg": 1}
+
+    out = str(tmp_path / "svg_logo.3mf")
+    summary = bake.bake_chip(doc, out, store)
+
+    assert chip.verify(out, n_parts=summary["count"])
+    assert all(m.is_watertight for m in _load_parts(out).values())
+
+
 def test_border_own_part_when_slot_unused_elsewhere(tmp_path):
     doc = _doc()
     doc["faces"]["a"]["type"] = "qr"

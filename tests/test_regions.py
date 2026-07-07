@@ -218,6 +218,39 @@ def test_logo_face_via_store_asset(tmp_path, png_bytes):
         assert n in ("img0", "img1")
 
 
+def test_logo_face_backward_compat_no_kind(tmp_path, png_bytes):
+    # docs saved before SVG support existed have no "kind" key at all -- must still
+    # dispatch to the raster path they were always using (not silently break/misdispatch).
+    st = store.Store(str(tmp_path / "t.db"))
+    sha = st.put_asset(png_bytes(), "image/png")
+
+    d = document.new_doc()
+    d["faces"]["a"]["type"] = "logo"
+    d["faces"]["a"]["content"] = {"asset": sha, "n_colors": 4}  # no "kind" key
+
+    regions.clear_cache()
+    regs, _ = regions.face_regions(d, "a", store=st)
+    names = [r.name for r in regs]
+    assert "bg" in names
+    assert any(n.startswith("img") for n in names)
+
+
+def test_svg_logo_face_via_store_asset(tmp_path, svg_bytes):
+    st = store.Store(str(tmp_path / "t.db"))
+    sha = st.put_asset(svg_bytes(), "image/svg+xml")
+
+    d = document.new_doc()
+    d["faces"]["a"]["type"] = "logo"
+    d["faces"]["a"]["content"] = {"asset": sha, "kind": "svg"}
+
+    regions.clear_cache()
+    regs, _ = regions.face_regions(d, "a", store=st)
+    names = [r.name for r in regs]
+    assert "bg" in names
+    img_names = [n for n in names if n.startswith("img")]
+    assert len(img_names) == 3  # svg_bytes fixture: red rect, blue circle, green w/ hole
+
+
 # ---------- svgrender ----------
 
 

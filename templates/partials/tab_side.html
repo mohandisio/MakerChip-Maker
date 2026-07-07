@@ -50,10 +50,13 @@
   <form hx-post="/chip/{{ chip_id }}/face/{{ f }}/content" hx-target="#sidebar-content"
         hx-encoding="multipart/form-data">
     <fieldset>
-      <label>Upload PNG
-        <input type="file" name="file" accept="image/png" />
+      <label>Upload PNG or SVG
+        <input type="file" name="file" accept="image/png,image/svg+xml" />
       </label>
       <label>Colors
+        {# n_colors only affects the raster (PNG) quantize path; harmless to leave enabled
+           for SVG uploads since that branch just ignores the field server-side, and
+           disabling it conditionally would need type-selector JS wiring for no real gain. #}
         <select name="n_colors">
           {% for n in range(2, 6) %}
           <option value="{{ n }}" {{ "selected" if face.content.n_colors == n or (not face.content.n_colors and n == 4) }}>{{ n }}</option>

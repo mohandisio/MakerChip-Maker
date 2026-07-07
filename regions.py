@@ -89,7 +89,12 @@ def _content_local(doc, face, store):
         if store is None:
             raise inputs.InputError("logo face needs a Store to load the asset")
         data, _mime = store.get_asset(sha)
-        pairs, _suggestions = inputs.image_regions(data, n_colors=content.get("n_colors", 4))
+        # "kind" is missing on docs saved before SVG support existed; default to "png" so
+        # those old docs keep dispatching to the raster path they were always using.
+        if content.get("kind", "png") == "svg":
+            pairs, _suggestions = inputs.svg_regions(data)
+        else:
+            pairs, _suggestions = inputs.image_regions(data, n_colors=content.get("n_colors", 4))
         return pairs, {}
     raise inputs.InputError(f"unknown face type {ftype!r}")
 
