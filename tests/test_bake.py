@@ -314,6 +314,27 @@ def test_gear_chip_two_face_bakes_watertight_after_reload(tmp_path):
     assert all(m.is_watertight for m in parts.values())
 
 
+def test_gear_border_parts_mirror_aligned_across_faces(tmp_path):
+    # the y-axis tooth phase must make face A's border ring and face B's MIRRORED border
+    # ring coincide in xy (else teeth misalign between ink layers and the base)
+    doc = _doc()
+    doc["outline"] = {"shape": "gear", "teeth": 15, "depth_mm": 1.5}  # odd count on purpose
+    doc["border"] = {
+        "slot": 2,
+        "thickness_mm": 2.0,
+        "decoration": {"style": "solid", "count": 12, "accent_slot": 1},
+    }
+    out = str(tmp_path / "gear_mirror.3mf")
+    bake.bake_chip(doc, out)
+    parts = _load_parts(out)
+    a = parts["A_slot2"].bounds  # border-only slot on both faces
+    b = parts["B_slot2"].bounds
+    assert a[0][0] == pytest.approx(-b[1][0], abs=1e-6)  # A.min_x == -B.max_x
+    assert a[1][0] == pytest.approx(-b[0][0], abs=1e-6)  # A.max_x == -B.min_x
+    assert a[0][1] == pytest.approx(b[0][1], abs=1e-6)  # y bounds identical
+    assert a[1][1] == pytest.approx(b[1][1], abs=1e-6)
+
+
 def test_gear_base_bounds_reflect_gear(tmp_path):
     doc = _doc()
     doc["outline"] = {"shape": "gear", "teeth": 16, "depth_mm": 1.5}

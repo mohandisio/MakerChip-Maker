@@ -283,6 +283,12 @@ def test_gear_depth_clamped_to_thickness_with_warning():
     border = next(r for r in regs if r.name == "border")
     minx, miny, maxx, maxy = border.geom.bounds
     assert max(abs(minx), abs(miny), abs(maxx), abs(maxy)) <= 20.0 + 1e-6
+    # exact valley margin: clamped depth = thickness - _GEAR_VALLEY_MARGIN, so the
+    # valley radius sits exactly that margin outside the content-area radius
+    eff = regions.effective_outline(d)[0]
+    valley_r = 20.0 - eff["depth_mm"]
+    content_r = 20.0 - d["border"]["thickness_mm"]
+    assert valley_r - content_r == pytest.approx(regions._GEAR_VALLEY_MARGIN, abs=1e-9)
 
 
 def test_border_region_is_gear_outline_minus_content_area():
