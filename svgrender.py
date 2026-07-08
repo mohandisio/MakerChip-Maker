@@ -13,6 +13,9 @@ so recolor = swap fill only.
 
 from shapely.geometry import Polygon
 
+# aliased: canvas_context's `regions` PARAM (the region list) shadows the module name
+import regions as regions_mod
+
 
 def _fmt(v):
     # 3 decimals, no trailing-zero cruft (0.0 not 0.000; 1.123 not 1.1230)
@@ -76,6 +79,14 @@ def canvas_context(doc, face, regions):
             }
         )
 
+    # Outline guide (Stage 5 batch 7): repaired shape (effective_outline — never draws
+    # teeth the border can't physically support), so the canvas preview always matches
+    # what bake.py's base body actually is. canvas.html falls back to its plain <circle>
+    # when outline_shape == "circle" (identical visually either way; template picks the
+    # simpler element).
+    outline_cfg, _warnings = regions_mod.effective_outline(doc)
+    outline_d = path_d(regions_mod.outline_polygon(outline_cfg))
+
     return {
         "view_box": "-21 -21 42 42",
         "regions": out,
@@ -85,4 +96,6 @@ def canvas_context(doc, face, regions):
             "scale": transform.get("scale", 1.0),
         },
         "face": face,
+        "outline_shape": outline_cfg["shape"],
+        "outline_d": outline_d,
     }

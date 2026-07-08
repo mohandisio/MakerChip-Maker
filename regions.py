@@ -203,10 +203,13 @@ def _sunburst_triangles(count, r_outer, r_inner):
     return out
 
 
-def _decorate_annulus(annulus, style, count, r_outer, r_inner):
+def _decorate_annulus(annulus, style, count, r_outer, r_inner, gear=False):
     """(border_geom, accent_geom) for a decorated border ring. `annulus` = the full
-    border ring polygon (disc minus content_area); r_outer/r_inner are its radii (for
+    border ring polygon (outline minus content_area); r_outer/r_inner are its radii (for
     wedge/dot/triangle construction — cheaper than deriving them from annulus bounds).
+    `gear` = whether `annulus`'s OUTER boundary is a gear silhouette rather than a plain
+    circle — widens the closing-buffer eps below (see its comment) for that case only,
+    so circle-outline behavior (proven safe by the batch-6 sweep) stays bit-identical.
 
     accent_geom is None for "solid" (no second region at all — old behavior, no
     geometry_key/region-count churn on existing docs). All other styles: accent =
@@ -273,10 +276,135 @@ def _decorate_annulus(annulus, style, count, r_outer, r_inner):
     # round-trip that otherwise breaks watertightness on reload. (Verified across all 6
     # styles x counts {4,5,8,13,36} x thicknesses {0.5,1.5,4.0,7.9}, 5 fresh-process
     # trials each — this was the fix that finally closed the last 2 failures.)
-    eps = 0.005
+    #
+    # gear-outline widening (Stage 5 batch 7): a gear annulus's outer boundary is wavy,
+    # not circular, so decoration elements (esp. "sunburst") cross it at more numerous
+    # and less predictable angles than a smooth circle — 0.005mm left occasional slivers
+    # after reload. Widening to 0.01mm ONLY for gear (never for circle, which the
+    # original 5-trial sweep already proved safe at 0.005mm — re-tried at 0.01mm and it
+    # REGRESSED "dashes"/"sunburst" count=13 across all 4 thicknesses, confirming this
+    # class of GEOS closing-buffer noise is non-monotonic in eps, not a size threshold,
+    # so widening the shared constant is not safe) clears a fresh gear sweep: teeth
+    # {6,15,16,33,40} x depth {0.5,1.5,3.0} x border {2.0,4.0} x
+    # {solid,dashes,sunburst}, 3 fresh-process trials, 90/90 each time (see CLAUDE.md
+    # Stage 5 batch 7).
+    eps = 0.01 if gear else 0.005
     border = _polys_only(border.buffer(eps, join_style="mitre").buffer(-eps, join_style="mitre"))
     accent = _polys_only(accent.buffer(eps, join_style="mitre").buffer(-eps, join_style="mitre"))
     return border, accent
+
+
+# Trapezoid gear-tooth proportions, as a fraction of one tooth's angular period
+# (2*pi/teeth): tip arc + valley arc + 2 equal flanks must sum to 1.0. Values are a
+# visual call (poker-chip-style teeth, not a mechanical gear spec) — kept as named
+# constants so the ratio is documented once, not buried in the vertex-walk arithmetic.
+_TOOTH_TIP_FRAC = 0.45
+_TOOTH_VALLEY_FRAC = 0.35
+_TOOTH_ARC_SAMPLES = 6  # points sampled along each tip/valley arc (inclusive of both ends)
+
+
+def _gear_polygon(teeth, depth_mm):
+    """Parametric gear-tooth outline: ONE hand-built vertex ring walked around the full
+    circle, no boolean ops at all. This is the anti-sliver design (contrast with
+    _decorate_annulus above): batch 6's slivers came from intersecting a decoration
+    pattern against the dense 128-segment disc buffer boundary; a single self-contained
+    vertex ring has no second geometry to sliver against, so none of that hardening
+    (snap/simplify/closing-buffer) is needed here.
+
+    Trapezoid teeth: tip arc at r=R_DISC, valley arc at r=R_DISC-depth_mm, symmetric
+    flanks between (see _TOOTH_*_FRAC above for the split).
+
+    PHASE (load-bearing, not cosmetic): tooth 0 is centered exactly on the +y axis
+    (angle pi/2). bake.py mirrors face B's ink geometry with scale(xfact=-1) but leaves
+    the base body (this outline) unmirrored. Centering a tooth on the y-axis makes the
+    tooth-center lattice {pi/2 + i*period, i=0..teeth-1} symmetric under angle ->
+    pi-angle (x-mirror) for ANY tooth count: reflecting tooth index i lands exactly on
+    tooth index (teeth-i) mod teeth, which is another member of the same lattice
+    (proof: center_i = pi/2 + i*period; pi - center_i = pi/2 - i*period = center_j where
+    j = teeth-i, since teeth*period = 2*pi). Each tooth's own trapezoid is symmetric
+    about its center by construction, so the WHOLE polygon ends up symmetric under
+    x-mirror — A-ink, mirrored-B-ink, and the unmirrored base outline all coincide
+    exactly. See test_gear_polygon_mirror_symmetric (regions tests)."""
+    r_outer, r_inner = R_DISC, R_DISC - depth_mm
+    period = 2 * math.pi / teeth
+    tip_w = _TOOTH_TIP_FRAC * period
+    valley_w = _TOOTH_VALLEY_FRAC * period
+
+    pts = []
+
+    def add(x, y):
+        if not pts or abs(pts[-1][0] - x) > 1e-9 or abs(pts[-1][1] - y) > 1e-9:
+            pts.append((x, y))
+
+    def arc(a0, a1, r):
+        for k in range(_TOOTH_ARC_SAMPLES):
+            a = a0 + (a1 - a0) * k / (_TOOTH_ARC_SAMPLES - 1)
+            add(r * math.cos(a), r * math.sin(a))
+
+    for i in range(teeth):
+        center = math.pi / 2 + i * period
+        arc(center - tip_w / 2, center + tip_w / 2, r_outer)  # tip
+        valley_center = center + period / 2
+        arc(valley_center - valley_w / 2, valley_center + valley_w / 2, r_inner)  # valley
+        # flanks are the implicit straight polygon edges between consecutive arcs above
+
+    return Polygon(pts)
+
+
+def outline_polygon(outline):
+    """`outline` (doc["outline"]-shaped dict: shape/teeth/depth_mm) -> the whole-chip
+    outline polygon. "circle" is EXACTLY today's disc (same Point.buffer call/params as
+    chip.disc(), which this does not import — chip.py stays untouched per Stage 5 batch 7
+    scope). Pure: no thickness-aware repair (that's effective_outline's job below)."""
+    if outline["shape"] == "gear":
+        return _gear_polygon(outline["teeth"], outline["depth_mm"])
+    return Point(0, 0).buffer(R_DISC, quad_segs=128)
+
+
+# Keep gear valleys strictly INSIDE content_area's radius, never touching it: a depth
+# clamped to exactly the border thickness makes the annulus pinch to zero width at
+# every valley (valley radius == content_area radius) — a knife-edge that isn't
+# printable anyway, and produced a genuine non-watertight part after 3MF reload once
+# "sunburst" decoration was intersected on top of the pinch (Stage 5 batch 7 sweep:
+# teeth=40 depth=3.0 border=2.0 sunburst — see CLAUDE.md). 0.05mm margin is invisible
+# at 40mm disc scale and comfortably clears it.
+_GEAR_VALLEY_MARGIN = 0.05
+
+
+def effective_outline(doc):
+    """(outline_dict, warnings): doc["outline"] repaired against the (thickness-capped)
+    border ring it must be carved into. A gear needs an actual border to cut teeth out
+    of, so thickness too thin for a real ring (<= _GEAR_VALLEY_MARGIN) silently falls
+    back to circle; a too-deep gear clamps to the available ring width (minus the
+    valley margin above). Pure function of the whole doc, not a face — the SAME
+    repaired outline backs the border annulus (per-face, in _compute below) and the
+    bake.py base body (via outline_polygon_for_doc), so base and border teeth always
+    match. Auto-repair + warn, not hard-fail — house policy (see module docstring /
+    CLAUDE.md validate.py notes)."""
+    outline = dict(doc["outline"])
+    thickness = min(doc["border"]["thickness_mm"], R_DISC - _MIN_CONTENT_R)
+    warnings = []
+    if outline["shape"] == "gear":
+        if thickness <= _GEAR_VALLEY_MARGIN:
+            warnings.append("gear edge needs a border; using circle outline")
+            outline["shape"] = "circle"
+        elif outline["depth_mm"] > thickness - _GEAR_VALLEY_MARGIN:
+            clamped = round(thickness - _GEAR_VALLEY_MARGIN, 2)
+            warnings.append(
+                f"gear depth {outline['depth_mm']}mm exceeds border thickness "
+                f"{thickness}mm; clamped to {clamped}mm"
+            )
+            outline["depth_mm"] = clamped
+    return outline, warnings
+
+
+def outline_polygon_for_doc(doc):
+    """effective_outline(doc) -> outline_polygon — the repaired shape bake.py's base body
+    and svgrender's canvas guide both need (never bakes/draws teeth the border can't
+    physically support). Warnings are dropped here; they're already surfaced through
+    face_regions (_compute calls effective_outline too, per face)."""
+    outline, _warnings = effective_outline(doc)
+    return outline_polygon(outline)
 
 
 def _apply_transform(geom, transform):
@@ -298,6 +426,9 @@ def _compute(doc, face, store):
         warnings.append(f"border thickness {thickness}mm too large; capped at {max_thickness}mm")
         thickness = max_thickness
     content_area = Point(0, 0).buffer(R_DISC - thickness, quad_segs=128)
+
+    outline_cfg, outline_warnings = effective_outline(doc)
+    warnings += outline_warnings
 
     raw, meta = _content_local(doc, face, store)
 
@@ -341,13 +472,20 @@ def _compute(doc, face, store):
     )
     regions.append(Region(name="bg", geom=bg_geom, local=bg_geom))
 
-    # border = disc minus content area (same annulus both faces), only when thickness > 0
+    # border = outline minus content area (same annulus both faces), only when
+    # thickness > 0. outline_cfg is already thickness-repaired (effective_outline above),
+    # so a zero-thickness gear never reaches here (it was downgraded to circle).
     if thickness > 0:
-        annulus = Point(0, 0).buffer(R_DISC, quad_segs=128).difference(content_area)
+        annulus = outline_polygon(outline_cfg).difference(content_area)
         r_inner = R_DISC - thickness
         decoration = doc["border"]["decoration"]
         border_geom, accent_geom = _decorate_annulus(
-            annulus, decoration["style"], decoration["count"], R_DISC, r_inner
+            annulus,
+            decoration["style"],
+            decoration["count"],
+            R_DISC,
+            r_inner,
+            gear=(outline_cfg["shape"] == "gear"),
         )
         regions.append(Region(name="border", geom=border_geom, local=border_geom))
         if accent_geom is not None:

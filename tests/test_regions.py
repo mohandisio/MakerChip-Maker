@@ -232,6 +232,95 @@ def test_accent_slot_change_is_cache_hit(monkeypatch):
     assert calls["n"] == 1
 
 
+# ---------- outline (gear-edge, Stage 5 batch 7) ----------
+
+
+def test_outline_polygon_circle_matches_disc():
+    circle = regions.outline_polygon({"shape": "circle", "teeth": 16, "depth_mm": 1.5})
+    disc = Point(0, 0).buffer(20, quad_segs=128)
+    assert circle.equals(disc)
+    assert circle.area == pytest.approx(disc.area)
+
+
+def test_outline_polygon_gear_bounds():
+    poly = regions.outline_polygon({"shape": "gear", "teeth": 16, "depth_mm": 1.5})
+    r_inner, r_outer = 18.5, 20.0
+    radii = [(x**2 + y**2) ** 0.5 for x, y in poly.exterior.coords]
+    # every vertex sits on exactly one of the two radii (tip or valley arc)
+    assert max(radii) == pytest.approx(r_outer, abs=1e-9)
+    assert min(radii) == pytest.approx(r_inner, abs=1e-9)
+    assert all(r_inner - 1e-9 <= r <= r_outer + 1e-9 for r in radii)
+
+
+@pytest.mark.parametrize("teeth", [6, 15, 16, 33, 40])
+def test_gear_polygon_mirror_symmetric(teeth):
+    from shapely.affinity import scale as shapely_scale
+
+    poly = regions.outline_polygon({"shape": "gear", "teeth": teeth, "depth_mm": 1.5})
+    mirrored = shapely_scale(poly, xfact=-1, yfact=1, origin=(0, 0))
+    # bake.py mirrors face B's ink with xfact=-1 but leaves the base body (this outline)
+    # unmirrored; the outline must therefore be exactly x-mirror-symmetric or A/B/base
+    # teeth won't line up. See outline_polygon docstring for why the +y-axis phase
+    # guarantees this for ANY tooth count.
+    assert poly.symmetric_difference(mirrored).area < 1e-6
+
+
+def test_gear_without_border_falls_back_to_circle_with_warning():
+    d = document.new_doc()
+    d["outline"] = {"shape": "gear", "teeth": 16, "depth_mm": 1.5}
+    # thickness_mm defaults to 0.0 -> no border ring exists for the gear to carve into
+    regs, warnings = regions.face_regions(d, "a")
+    assert "border" not in [r.name for r in regs]
+    assert any("gear edge needs a border" in w for w in warnings)
+
+
+def test_gear_depth_clamped_to_thickness_with_warning():
+    d = document.new_doc()
+    d["outline"] = {"shape": "gear", "teeth": 16, "depth_mm": 3.0}
+    d["border"]["thickness_mm"] = 1.0  # < depth_mm -> depth clamps down to 1.0
+    regs, warnings = regions.face_regions(d, "a")
+    assert any("clamped" in w for w in warnings)
+    border = next(r for r in regs if r.name == "border")
+    minx, miny, maxx, maxy = border.geom.bounds
+    assert max(abs(minx), abs(miny), abs(maxx), abs(maxy)) <= 20.0 + 1e-6
+
+
+def test_border_region_is_gear_outline_minus_content_area():
+    d = document.new_doc()
+    d["outline"] = {"shape": "gear", "teeth": 16, "depth_mm": 1.5}
+    d["border"]["thickness_mm"] = 3.0
+    regs, _ = regions.face_regions(d, "a")
+    border = next(r for r in regs if r.name == "border")
+    outer = regions.outline_polygon(d["outline"])
+    content_area = Point(0, 0).buffer(20 - 3.0, quad_segs=128)
+    expected = outer.difference(content_area)
+    assert border.geom.area == pytest.approx(expected.area, rel=1e-6)
+
+
+def test_decoration_on_gear_annulus_produces_accent():
+    d = document.new_doc()
+    d["outline"] = {"shape": "gear", "teeth": 16, "depth_mm": 1.5}
+    d["border"]["thickness_mm"] = 3.0
+    d["border"]["decoration"] = {"style": "dashes", "count": 12, "accent_slot": 1}
+    regs, _ = regions.face_regions(d, "a")
+    names = [r.name for r in regs]
+    assert "border" in names
+    assert "border_accent" in names
+
+
+def test_outline_shape_change_busts_cache():
+    d = document.new_doc()
+    d["border"]["thickness_mm"] = 2.0
+    regions.clear_cache()
+    r1, _ = regions.face_regions(d, "a")
+    outer1 = next(r for r in r1 if r.name == "border").geom
+
+    d["outline"]["shape"] = "gear"
+    r2, _ = regions.face_regions(d, "a")
+    outer2 = next(r for r in r2 if r.name == "border").geom
+    assert outer1.area != pytest.approx(outer2.area)
+
+
 # ---------- type dispatch ----------
 
 

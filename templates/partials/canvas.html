@@ -11,7 +11,11 @@
        data-transform-url="{{ url_for('face_transform', chip_id=chip_id, f=ctx.face) }}"
        xmlns="http://www.w3.org/2000/svg" style="touch-action: none;">
     <g transform="scale(1,-1)">
+      {% if ctx.outline_shape == "circle" %}
       <circle cx="0" cy="0" r="20" class="disc-outline" />
+      {% else %}
+      <path d="{{ ctx.outline_d }}" class="disc-outline" data-outline-shape="{{ ctx.outline_shape }}" />
+      {% endif %}
       {% for r in ctx.regions if not r.in_content_group %}
       <path fill-rule="evenodd" d="{{ r.d }}" fill="{{ r.fill }}" data-region="{{ r.name }}" />
       {% endfor %}

@@ -310,6 +310,45 @@ def test_geometry_key_stable_across_accent_slot_change():
     assert key1 == key2
 
 
+# --- outline (gear-edge, Stage 5 batch 7) ---
+
+
+def test_new_doc_has_circle_outline_default():
+    doc = document.new_doc()
+    assert doc["outline"] == {"shape": "circle", "teeth": 16, "depth_mm": 1.5}
+
+
+def test_normalize_fills_outline_on_old_doc():
+    old = document.new_doc()
+    del old["outline"]  # simulate a pre-batch-7 saved doc
+    doc = document.normalize(old)
+    assert doc["outline"] == {"shape": "circle", "teeth": 16, "depth_mm": 1.5}
+
+
+def test_normalize_deep_fills_partial_outline():
+    old = document.new_doc()
+    old["outline"] = {"shape": "gear"}  # partial — teeth/depth_mm missing
+    doc = document.normalize(old)
+    assert doc["outline"] == {"shape": "gear", "teeth": 16, "depth_mm": 1.5}
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda o: o.update(shape="gear"),
+        lambda o: o.update(teeth=24),
+        lambda o: o.update(depth_mm=2.5),
+    ],
+)
+def test_geometry_key_differs_on_outline_change(mutate):
+    for face in ("a", "b"):
+        doc = document.new_doc()
+        key1 = document.geometry_key(doc, face)
+        mutate(doc["outline"])
+        key2 = document.geometry_key(doc, face)
+        assert key1 != key2, f"outline change did not bust geometry_key for face {face}"
+
+
 # --- clamp_transform ---
 
 

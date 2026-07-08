@@ -88,6 +88,32 @@
   </fieldset>
 
   <fieldset>
+    <legend>Outline</legend>
+    <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+          hx-target="#sidebar-content" hx-include="#palette-face">
+      <label>Shape
+        <select name="outline_shape">
+          {% for shape in OUTLINE_SHAPES %}
+          <option value="{{ shape }}" {{ 'selected' if shape == doc.outline.shape }}>
+            {{ shape }}
+          </option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if doc.outline.shape != "circle" %}
+      <label>Teeth
+        <input type="number" name="outline_teeth" min="6" max="40" step="1"
+               value="{{ doc.outline.teeth }}" />
+      </label>
+      <label>Depth mm
+        <input type="number" name="outline_depth_mm" min="0.5" max="3.0" step="0.1"
+               value="{{ doc.outline.depth_mm }}" />
+      </label>
+      {% endif %}
+    </form>
+  </fieldset>
+
+  <fieldset>
     <legend>Base color</legend>
     <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
           hx-target="#sidebar-content" hx-include="#palette-face">

@@ -894,6 +894,90 @@ def test_general_missing_chip_404(client):
     assert r.status_code == 404
 
 
+# --- /general: outline (gear-edge, Stage 5 batch 7) ------------------------------------
+
+
+def test_general_outline_fields_persist_and_oob_canvas(client, store):
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    client.post(
+        f"/chip/{cid}/general",
+        data={"border_thickness": "2.0", "border_slot": "0", "face": "a"},
+    )
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={
+            "outline_shape": "gear",
+            "outline_teeth": "20",
+            "outline_depth_mm": "1.2",
+            "face": "a",
+        },
+    )
+    assert r.status_code == 200
+    assert store.get_chip(cid)["outline"] == {"shape": "gear", "teeth": 20, "depth_mm": 1.2}
+    body = r.get_data(as_text=True)
+    assert 'id="canvas-wrap"' in body
+
+
+def test_general_outline_garbage_shape_422(client, store):
+    cid = _new_chip_id(store)
+    before = store.get_chip(cid)["outline"]
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={"outline_shape": "hexagon", "face": "a"},
+    )
+    assert r.status_code == 422
+    assert store.get_chip(cid)["outline"] == before
+
+
+def test_general_outline_teeth_and_depth_clamped(client, store):
+    cid = _new_chip_id(store)
+    client.post(
+        f"/chip/{cid}/general",
+        data={"outline_shape": "gear", "outline_teeth": "999", "outline_depth_mm": "99"},
+    )
+    outline = store.get_chip(cid)["outline"]
+    assert outline["teeth"] == document.TEETH_MAX
+    assert outline["depth_mm"] == document.DEPTH_MAX
+
+    client.post(
+        f"/chip/{cid}/general",
+        data={"outline_shape": "gear", "outline_teeth": "1", "outline_depth_mm": "0.01"},
+    )
+    outline = store.get_chip(cid)["outline"]
+    assert outline["teeth"] == document.TEETH_MIN
+    assert outline["depth_mm"] == document.DEPTH_MIN
+
+
+def test_general_outline_alone_leaves_border_and_name_untouched(client, store):
+    # field-independence: an outline-only POST must not clobber name/border
+    cid = _new_chip_id(store)
+    client.post(
+        f"/chip/{cid}/general",
+        data={"name": "keeper", "border_thickness": "2.0", "border_slot": "0"},
+    )
+    before = store.get_chip(cid)
+    client.post(f"/chip/{cid}/general", data={"outline_shape": "gear"})
+    after = store.get_chip(cid)
+    assert after["name"] == before["name"] == "keeper"
+    assert after["border"] == before["border"]
+    assert after["outline"] != before["outline"]
+
+
+def test_general_outline_oob_canvas_contains_gear_path(client, store):
+    cid = _new_chip_id(store)
+    client.post(
+        f"/chip/{cid}/general",
+        data={"border_thickness": "2.0", "border_slot": "0", "face": "a"},
+    )
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={"outline_shape": "gear", "outline_teeth": "16", "outline_depth_mm": "1.5"},
+    )
+    body = r.get_data(as_text=True)
+    assert 'data-outline-shape="gear"' in body
+
+
 # --- /palette: add/remove slots (Task 6) ----------------------------------------------
 
 

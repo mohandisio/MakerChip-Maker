@@ -244,13 +244,57 @@ Build order + task specs: `~/.claude/plans/given-our-current-tech-spec-md-tender
 
 ### Stage 5 — Quality + UX tuning
 Goal: iterate the UX toward what the user actually wants (canvas feel, region-assignment
-flow, defaults), harden edge cases, Bambu+Orca validation pass. Candidates: 3D thumbnail,
-gear-edge silhouettes (optional batch 7 — parametric disc outline, deeper change).
+flow, defaults), harden edge cases, Bambu+Orca validation pass.
 ~~Deep links~~ (DONE, batch 2). ~~8-color toggle~~ (DONE, batch 3).
 ~~SVG logo input~~ (DONE, batch 4). ~~3D thumbnail~~ (DONE, batch 5).
 ~~Border decoration~~ (DONE, batch 6 — 5 ink presets from user's 2k_kevin reference).
+~~Gear-edge silhouettes~~ (DONE, batch 7 — parametric disc outline).
 
 **Stage 5 progress:**
+- **Batch 7 DONE** (249 tests green, up from 224; full gear watertight sweep 90/90 x3
+  fresh-process trials, circle-outline regression sweep 120/120 unchanged; live-verified
+  on port 5055 — gear ring in canvas SVG, gear teeth in mesh.json's Base vertices
+  (r=18.5..20.0 matching depth=1.5/R_DISC=20), export succeeded): **gear-edge
+  silhouettes** — parametric chip outline, `doc["outline"] = {shape, teeth, depth_mm}`
+  (whole-chip, not per-face; `document.OUTLINE_SHAPES/TEETH_MIN,MAX/DEPTH_MIN,MAX`;
+  geometry_key includes it for both faces). `regions.outline_polygon()`: circle =
+  unchanged disc; gear = ONE hand-built vertex ring (trapezoid teeth, tip arc @R_DISC /
+  valley arc @R_DISC-depth / symmetric flanks, no booleans at all — the anti-sliver
+  design, contrast with decoration's boolean-heavy approach). **PHASE IS LOAD-BEARING**:
+  tooth 0 centered on the +y axis makes the tooth-center lattice symmetric under
+  x-mirror for ANY tooth count, so bake.py's unmirrored base outline still lines up
+  with face B's mirrored ink — proven by `test_gear_polygon_mirror_symmetric`
+  (symmetric_difference area < 1e-6, teeth {6,15,16,33,40}), not just asserted.
+  `regions.effective_outline(doc)` auto-repairs against border thickness (house
+  auto-repair-and-warn policy): thickness too thin for a real ring falls back to
+  circle, too-deep gear clamps down — both feed `outline_polygon_for_doc` (bake.py's
+  base body) AND the canvas preview (`svgrender.canvas_context`'s new `outline_d`/
+  `outline_shape`), so preview always matches what actually bakes. `_decorate_annulus`
+  gained a `gear` flag: border decoration must keep working on a gear annulus (spec
+  requirement), which needed its closing-buffer eps widened 0.005→0.01mm — but **only
+  for gear**, after re-verifying that bumping the shared constant regressed the
+  batch-6-proven circle matrix (count=13 dashes/sunburst, all thicknesses) — same class
+  of GEOS float noise as batch 6, confirmed non-monotonic in eps (values in between
+  0.005 and 0.01 also failed). **Second gotcha found via the sweep, not the spec**:
+  clamping gear depth to exactly the border thickness pinches the annulus to zero width
+  at every valley (valley radius == content_area radius) — not printable anyway, and
+  broke reload-watertightness once "sunburst" decoration intersected the pinch
+  (teeth=40 depth=3.0 border=2.0). Fixed with `_GEAR_VALLEY_MARGIN = 0.05mm`: the
+  depth clamp and the thickness=0 circle-fallback threshold both keep valleys strictly
+  inside content_area's radius — a **documented deviation** from the brief's literal
+  "clamp depth = thickness" (fine print in spec vs. print in real life). Route:
+  `outline_shape` (whitelist→422) / `outline_teeth` / `outline_depth_mm` (clamped, not
+  422) in `routes_general.py`'s existing `/general` field-independence pattern; new
+  Outline fieldset in `tab_general.html` next to Border; `OUTLINE_SHAPES` Jinja global
+  in app.py (only addition there). Untouched per constraint: chip.py (disc() stays the
+  CLI/stage3 path), canvas.js/thumb3d.js, inputs.py/validate.py/store.py,
+  routes_face.py/routes_export.py/routes_gallery.py. **Unrelated pre-existing bug found
+  during the sweep, spawned as a separate task, NOT fixed here**: `bg` and
+  `border_accent` sharing the same palette slot produces a non-watertight merged part
+  (batch-6 decoration hardening desyncs `bg`'s untouched boundary from the annulus's
+  simplified/snapped one) — reproduces on a plain circle outline, nothing to do with
+  gear; batch-6's own tests never hit it because its fixtures always use distinct
+  slots.
 - **Batch 6 DONE** (`d00c8e7` + review minors `8612659`, 224 tests green; combined review
   APPROVED — reviewer independently re-ran the watertight sweep: **128 bakes, 0 failures**,
   incl. adversarial count=33 whose phase clearance ≈ the snap grid): **border decoration
@@ -266,7 +310,6 @@ gear-edge silhouettes (optional batch 7 — parametric disc outline, deeper chan
   simplify(0.02) pre-decoration, set_precision 1e-4 snap, fixed angular phase 0.1234567
   (avoids wedge edges hitting disc vertices), 0.005mm mitre close. Constants empirically
   tuned + why-commented; re-run a bake sweep if new decoration styles are added.
-  Batch 7 (gear-edge silhouettes, parametric disc outline) remains optional/undispatched.
 - **Batch 5 DONE** (`638a3d0`, 200 tests green; combined review APPROVED, no changes
   required; live-verified rotate/expand/recolor/height-refetch): **3D thumbnail** —
   the deferred three.js island. `bake.build_parts(doc, store)` extracted (pure refactor,

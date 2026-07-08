@@ -287,6 +287,59 @@ def test_face_b_bake_output_bounds_mirrored_vs_face_a(tmp_path):
     assert b_maxx == pytest.approx(-a_minx, abs=1e-2)
 
 
+# ---------- outline (gear-edge, Stage 5 batch 7) ----------
+
+
+def test_gear_chip_two_face_bakes_watertight_after_reload(tmp_path):
+    doc = _doc()
+    doc["outline"] = {"shape": "gear", "teeth": 16, "depth_mm": 1.5}
+    doc["border"] = {
+        "slot": 2,
+        "thickness_mm": 2.0,
+        "decoration": {"style": "solid", "count": 12, "accent_slot": 1},
+    }
+    doc["faces"]["a"]["type"] = "qr"
+    doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
+    doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
+    doc["faces"]["b"]["type"] = "text"
+    doc["faces"]["b"]["content"] = {"text": "MAKER", "font": "DejaVu Sans", "size": 10}
+    doc["faces"]["b"]["colors"] = {"fg": 0, "bg": 1}
+
+    out = str(tmp_path / "gear.3mf")
+    summary = bake.bake_chip(doc, out)
+    assert chip.verify(out, n_parts=summary["count"])
+    # write -> reload (not just in-memory) — batch-6 lesson: float32 3MF round-trip can
+    # collapse slivers that looked fine at float64 build time.
+    parts = _load_parts(out)
+    assert all(m.is_watertight for m in parts.values())
+
+
+def test_gear_base_bounds_reflect_gear(tmp_path):
+    doc = _doc()
+    doc["outline"] = {"shape": "gear", "teeth": 16, "depth_mm": 1.5}
+    doc["border"] = {
+        "slot": 2,
+        "thickness_mm": 2.0,
+        "decoration": {"style": "solid", "count": 12, "accent_slot": 1},
+    }
+    out = str(tmp_path / "gear_base.3mf")
+    bake.bake_chip(doc, out)
+    parts = _load_parts(out)
+    base = parts["Base"]
+    minx, miny, _minz = base.bounds[0]
+    maxx, maxy, _maxz = base.bounds[1]
+    # tooth tips reach R_DISC (20); base's max extent must not exceed it
+    assert max(abs(minx), abs(miny), abs(maxx), abs(maxy)) <= 20.0 + 1e-2
+    # a gear silhouette has less footprint (-> less volume, same z-band) than a full
+    # circle of the same tip radius
+    circle_doc = _doc()
+    circle_doc["border"] = dict(doc["border"])
+    circle_out = str(tmp_path / "circle_base.3mf")
+    bake.bake_chip(circle_doc, circle_out)
+    circle_base = _load_parts(circle_out)["Base"]
+    assert base.volume < circle_base.volume
+
+
 # ---------- build_parts seam (Stage 5 batch 5) ----------
 
 

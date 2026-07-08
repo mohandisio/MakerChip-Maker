@@ -85,7 +85,12 @@ def build_parts(doc, store=None):
                 raise chip.GeometryError(f"{name} region not watertight")
             parts.append((name, document.hex_to_rgb(palette[slot]), mesh))
 
-    base_mesh = chip.region(chip.disc(), *z_base)
+    # base body follows doc["outline"] (Stage 5 batch 7: gear-edge silhouette) — circle
+    # by default, which is byte-identical to chip.disc() (same Point.buffer call/params).
+    # Face-B mirror above stays untouched: the gear phase (see regions._gear_polygon
+    # docstring) guarantees the outline is itself x-mirror-symmetric, so an unmirrored
+    # base outline still lines up with mirrored face-B ink.
+    base_mesh = chip.region(regions.outline_polygon_for_doc(doc), *z_base)
     base_name = "Base"
     if not base_mesh.is_watertight:
         raise chip.GeometryError(f"{base_name} region not watertight")

@@ -30,6 +30,13 @@ NAME_MAX_LEN = 100  # chip/export name cap (silent truncate; keeps topbar + file
 DECORATION_STYLES = ("solid", "dashes", "dots", "dash_dot", "inner_dash", "sunburst")
 DECORATION_COUNT_MIN, DECORATION_COUNT_MAX = 4, 36
 
+# Outline (Stage 5 batch 7): whole-chip silhouette, not per-face — "circle" is today's
+# 40mm disc unchanged; "gear" carves trapezoid teeth into the border ring (regions.py
+# outline_polygon). teeth/depth_mm are route-clamped [TEETH_MIN,MAX]/[DEPTH_MIN,MAX].
+OUTLINE_SHAPES = ("circle", "gear")
+TEETH_MIN, TEETH_MAX = 6, 40
+DEPTH_MIN, DEPTH_MAX = 0.5, 3.0
+
 
 def _default_face():
     return {
@@ -52,6 +59,7 @@ def new_doc():
             "thickness_mm": 0.0,
             "decoration": {"style": "solid", "count": 12, "accent_slot": 1},
         },
+        "outline": {"shape": "circle", "teeth": 16, "depth_mm": 1.5},
         "heights": {"a": 0.6, "b": 0.6},
         "faces": {"a": _default_face(), "b": _default_face()},
     }
@@ -73,7 +81,7 @@ def normalize(doc):
     doc = doc or {}
     defaults = new_doc()
     out = dict(defaults)
-    out.update({k: v for k, v in doc.items() if k not in ("border", "heights", "faces")})
+    out.update({k: v for k, v in doc.items() if k not in ("border", "heights", "faces", "outline")})
     border_in = doc.get("border") or {}
     out["border"] = {**defaults["border"], **border_in}
     # decoration is nested — the shallow merge above would drop it entirely on a doc that
@@ -82,6 +90,8 @@ def normalize(doc):
         **defaults["border"]["decoration"],
         **(border_in.get("decoration") or {}),
     }
+    # outline is a pre-batch-7 missing key on old docs — deep-fill same as decoration above.
+    out["outline"] = {**defaults["outline"], **(doc.get("outline") or {})}
     out["heights"] = {**defaults["heights"], **(doc.get("heights") or {})}
     faces_in = doc.get("faces") or {}
     out["faces"] = {
@@ -195,12 +205,16 @@ def nearest_slot(rgb, palette):
 
 def geometry_key(doc, face):
     """sha256 over the geometry-affecting subset for `face`: type, content, transform,
-    border thickness, border decoration style+count. Colors/palette/heights/name/
-    accent_slot are excluded — recolor never regenerates geometry (core project rule).
-    accent_slot is color-only (which slot border_accent bakes to), same as border.slot's
-    color-only sibling "slot" being excluded — only style+count change the partition."""
+    border thickness, border decoration style+count, whole-chip outline shape+teeth+depth.
+    Colors/palette/heights/name/accent_slot are excluded — recolor never regenerates
+    geometry (core project rule). accent_slot is color-only (which slot border_accent
+    bakes to), same as border.slot's color-only sibling "slot" being excluded — only
+    style+count change the partition. Outline is a whole-chip property (not per-face —
+    it reshapes the border ring on both faces AND the bake.py base body) but is included
+    in EVERY face's key regardless, matching the border-thickness precedent above."""
     f = doc["faces"][face]
     decoration = doc["border"]["decoration"]
+    outline = doc["outline"]
     payload = {
         "face": face,
         "type": f["type"],
@@ -209,6 +223,9 @@ def geometry_key(doc, face):
         "border_thickness_mm": doc["border"]["thickness_mm"],
         "decoration_style": decoration["style"],
         "decoration_count": decoration["count"],
+        "outline_shape": outline["shape"],
+        "outline_teeth": outline["teeth"],
+        "outline_depth_mm": outline["depth_mm"],
     }
     canonical = json.dumps(payload, sort_keys=True)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

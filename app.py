@@ -60,6 +60,8 @@ def create_app(db_path="makerchips.db"):
     # decoration <select> options come from the same whitelist the route validates against
     # (a hardcoded template tuple would silently diverge when a style is added)
     app.jinja_env.globals["DECORATION_STYLES"] = document.DECORATION_STYLES
+    # outline <select> options (Stage 5 batch 7) — same whitelist-exposure precedent.
+    app.jinja_env.globals["OUTLINE_SHAPES"] = document.OUTLINE_SHAPES
 
     # --- shared helpers ------------------------------------------------------------------
 
