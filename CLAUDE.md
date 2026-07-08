@@ -272,7 +272,7 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
   expanded view should support drag-to-rotate.
 
 **Stage 5 progress:**
-- **Batch 11 DONE** (uncommitted; 260 tests green, up from 258; ruff clean; live-verified
+- **Batch 11 DONE** (`b2f8412`; 260 tests green, up from 258; ruff clean; live-verified
   every flow on port 5055): **wireframe styling sync + wireframe UX features** (user's
   Mockup/Makerchip Generator Wireframe.html — the real markup is inside its bundler
   wrapper's `__bundler/template` script tag).
