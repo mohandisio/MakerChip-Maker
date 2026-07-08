@@ -81,15 +81,40 @@ def test_save_unknown_chip_404(client):
     assert r.status_code == 404
 
 
-def test_save_response_oob_swaps_single_gallery_list(client, store):
-    # save targets #save-result, not #gallery-list — the gallery refresh must ride along
-    # as an out-of-band swap of the SAME node the Gallery fieldset lazy-loads, not a
-    # second element with a duplicate id.
+def test_save_response_is_inline_note_without_gallery_oob(client, store):
+    # Gallery is a modal that fetches a fresh list on every open (Stage 5), so the save
+    # response is just the #save-result note — no gallery OOB rides along (there is
+    # usually no #gallery-list node in the DOM to swap).
     cid = _new_chip_id(store)
     r = client.post(f"/chip/{cid}/save", data={"name": "oob check"})
     body = r.get_data(as_text=True)
+    assert 'id="save-result"' in body
+    assert 'id="gallery-list"' not in body
+    assert "hx-swap-oob" not in body
+
+
+def test_gallery_modal_wraps_list_in_overlay(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/save", data={"name": "modal chip"})
+    r = client.get("/gallery?modal=1")
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert "gallery-overlay" in body
     assert body.count('id="gallery-list"') == 1
-    assert 'hx-swap-oob="true"' in body
+    # bare /gallery (and the delete re-render) must NOT carry the modal chrome, so
+    # in-modal swaps of #gallery-list keep the surrounding overlay intact
+    bare = client.get("/gallery").get_data(as_text=True)
+    assert "gallery-overlay" not in bare
+
+
+def test_gallery_cards_carry_svg_preview(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "qr"})
+    client.post(f"/chip/{cid}/face/a/content", data={"url": "https://example.com"})
+    client.post(f"/chip/{cid}/save", data={"name": "preview chip"})
+    body = client.get("/gallery").get_data(as_text=True)
+    assert "gallery-preview" in body
+    assert "<svg" in body and "<path" in body
 
 
 # --- gallery listing --------------------------------------------------------------------

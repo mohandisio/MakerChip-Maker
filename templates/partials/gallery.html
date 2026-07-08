@@ -1,30 +1,45 @@
-{# Gallery list (TECH_SPEC §4 GET /gallery): saved chips only (is_draft = 0), newest first.
-   Load is a PLAIN navigation link (not htmx) -- loading a gallery chip swaps the entire
-   editing session (new draft id, full page), so a normal <a href> is the right tool; htmx
-   would just complicate what a browser already does for free. Delete is an htmx POST that
-   swaps this whole list back in. #}
-<div id="gallery-list" {% if oob %}hx-swap-oob="true"{% endif %}>
+{# Gallery card grid (TECH_SPEC §4 GET /gallery): saved chips only (is_draft = 0), newest
+   first, each with a side-A SVG preview (entry.ctx from svgrender.canvas_context; None =
+   preview failed, placeholder shown). Load is a PLAIN navigation link (not htmx) --
+   loading a gallery chip swaps the entire editing session (new draft id, full page), so a
+   normal <a href> is the right tool. Delete is an htmx POST that swaps this list back in
+   (modal chrome lives in gallery_modal.html, outside this node, so it survives).
+   Preview <g>s are deliberately id-less: id="content" belongs to the live canvas and
+   canvas.js's drag delegation keys on it. #}
+<div id="gallery-list">
   {% if gallery %}
-  <table class="gallery-table">
-    <thead>
-      <tr><th>Name</th><th></th><th></th></tr>
-    </thead>
-    <tbody>
-      {% for gid, name, updated in gallery %}
-      <tr>
-        <td class="gallery-name" title="{{ name }} — updated {{ updated[:10] }}">{{ name }}</td>
-        <td><a href="/?chip={{ gid }}" role="button" class="secondary outline">Load</a></td>
-        <td>
-          <button type="button" class="secondary outline delete-chip"
-                  hx-post="/chip/{{ gid }}/delete"
-                  hx-target="#gallery-list" hx-swap="outerHTML"
-                  hx-confirm="Delete {{ name }}?">&times;</button>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="gallery-grid">
+    {% for entry in gallery %}
+    <div class="gallery-card">
+      <a href="/?chip={{ entry.id }}" class="gallery-preview" title="Load {{ entry.name }}">
+        {% if entry.ctx %}
+        <svg viewBox="{{ entry.ctx.view_box }}" xmlns="http://www.w3.org/2000/svg">
+          <g transform="scale(1,-1)">
+            {% for r in entry.ctx.regions if not r.in_content_group %}
+            <path fill-rule="evenodd" d="{{ r.d }}" fill="{{ r.fill }}" />
+            {% endfor %}
+            <g transform="translate({{ entry.ctx.transform.x }},{{ -entry.ctx.transform.y }}) scale({{ entry.ctx.transform.scale }})">
+              {% for r in entry.ctx.regions if r.in_content_group %}
+              <path fill-rule="evenodd" d="{{ r.d }}" fill="{{ r.fill }}" />
+              {% endfor %}
+            </g>
+          </g>
+        </svg>
+        {% else %}
+        <span class="gallery-preview-missing">no preview</span>
+        {% endif %}
+      </a>
+      <div class="gallery-card-meta">
+        <span class="gallery-card-name" title="{{ entry.name }} — updated {{ entry.updated[:10] }}">{{ entry.name }}</span>
+        <button type="button" class="delete-chip"
+                hx-post="/chip/{{ entry.id }}/delete"
+                hx-target="#gallery-list" hx-swap="outerHTML"
+                hx-confirm="Delete {{ entry.name }}?" title="Delete">&times;</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
   {% else %}
-  <p><small>No saved chips yet — save the current chip to add it here.</small></p>
+  <p class="gallery-empty"><small>No saved chips yet — save the current chip to add it here.</small></p>
   {% endif %}
 </div>

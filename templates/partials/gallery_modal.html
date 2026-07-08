@@ -1,0 +1,16 @@
+{# Modal chrome around the gallery grid (GET /gallery?modal=1, topbar Gallery button).
+   Rendered INTO #gallery-modal (index.html); closing = emptying that container, done with
+   inline onclick (same zero-JS-file precedent as export_panel's Cancel). Backdrop click
+   closes; clicks inside the panel stop propagation so card interactions don't dismiss.
+   Delete swaps only #gallery-list (gallery.html), so this chrome survives in-modal swaps. #}
+<div class="gallery-overlay"
+     onclick="document.getElementById('gallery-modal').innerHTML = ''">
+  <div class="gallery-panel" onclick="event.stopPropagation()">
+    <div class="gallery-panel-head">
+      <span class="gallery-panel-title">Gallery</span>
+      <button type="button" class="gallery-close"
+              onclick="document.getElementById('gallery-modal').innerHTML = ''">&times;</button>
+    </div>
+    {% include "partials/gallery.html" %}
+  </div>
+</div>

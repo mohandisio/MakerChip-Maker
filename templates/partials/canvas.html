@@ -8,6 +8,7 @@
      over). Top-right so it doesn't collide with #thumb3d (bottom-right of <main>,
      Stage 5 batch 10 -- lives outside this partial now so OOB swaps don't recreate it). #}
   <div id="canvas-spinner" class="spinner" aria-hidden="true">rendering…</div>
+  <div class="canvas-label">2D preview &middot; Side {{ ctx.face | upper }} &middot; 40mm &Oslash; disc</div>
   {% if warnings %}
   <mark class="warnings">
     {% for w in warnings %}<span>{{ w }}</span>{% endfor %}

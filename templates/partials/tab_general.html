@@ -50,9 +50,16 @@
     <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
           hx-target="#sidebar-content" hx-include="#palette-face"
           hx-indicator="#sidebar-spinner, #canvas-spinner">
-      <label>Thickness mm
-        <input type="number" name="border_thickness" step="0.5" min="0" max="8"
-               value="{{ doc.border.thickness_mm }}" />
+      {# Range + number pair, both named border_thickness: canvas.js's data-pair sync
+         keeps their values equal on input, so the duplicate name is harmless (werkzeug
+         .get takes the first and they always match by the time change fires). #}
+      <label class="slider-field">Thickness mm
+        <span class="slider-pair">
+          <input type="range" name="border_thickness" step="0.5" min="0" max="8"
+                 value="{{ doc.border.thickness_mm }}" data-pair="border-thickness" />
+          <input type="number" name="border_thickness" step="0.5" min="0" max="8"
+                 value="{{ doc.border.thickness_mm }}" data-pair="border-thickness" />
+        </span>
       </label>
       <label>Color
         <select name="border_slot">
@@ -135,27 +142,5 @@
   </fieldset>
 
   {% include "partials/height_inputs.html" %}
-
-  <fieldset>
-    <legend>Save</legend>
-    <form hx-post="/chip/{{ chip_id }}/save" hx-target="#save-result" hx-swap="outerHTML">
-      <label>Save as
-        <input type="text" name="name" value="{{ doc.name }}" maxlength="100" />
-      </label>
-      <button type="submit">Save to gallery</button>
-    </form>
-    <div id="save-result"></div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Gallery</legend>
-    <div hx-get="/gallery" hx-trigger="load" hx-target="this" hx-swap="innerHTML">
-      <p><small>Loading…</small></p>
-    </div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Export</legend>
-    {% include "partials/export_panel.html" %}
-  </fieldset>
+  {# Save / Gallery / Export moved to the topbar (wireframe layout) — index.html. #}
 </article>

@@ -1,28 +1,62 @@
 {# Height solver inputs: Side A / Middle / Side B, linked via document.solve_heights.
    Heights are bake-only (TECH_SPEC §2) -- no canvas OOB on this partial or its route.
-   Each input posts `edited` + its own value; the solved doc supplies all three values back. #}
+   Each field is a range + number pair (wireframe): both carry the field name and their
+   own hx-post (htmx on an input serializes just that input + hx-vals), and canvas.js's
+   data-pair sync keeps the two equal on input so whichever fires `change` posts the
+   value both display. The solved doc supplies all three values back, and the stack bar
+   below re-renders with them (A + middle + B always sums to 3.0mm). #}
 {% set h = doc.heights %}
+{% set mid = middle(h) %}
 <div id="height-inputs">
   <fieldset>
     <legend>Height distribution</legend>
-    <label>Side A mm
-      <input type="number" name="a" step="0.1" min="0.4" max="1.0" value="{{ h.a }}"
-             hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
-             hx-vals='{"edited": "a"}'
-             hx-target="#height-inputs" hx-swap="outerHTML" />
+    <label class="slider-field">Side A mm
+      <span class="slider-pair">
+        <input type="range" name="a" step="0.1" min="0.4" max="1.0" value="{{ h.a }}"
+               data-pair="height-a"
+               hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+               hx-vals='{"edited": "a"}'
+               hx-target="#height-inputs" hx-swap="outerHTML" />
+        <input type="number" name="a" step="0.1" min="0.4" max="1.0" value="{{ h.a }}"
+               data-pair="height-a"
+               hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+               hx-vals='{"edited": "a"}'
+               hx-target="#height-inputs" hx-swap="outerHTML" />
+      </span>
     </label>
-    <label>Middle mm
-      <input type="number" name="middle" step="0.1" min="0.6" max="2.2"
-             value="{{ '%.2f'|format(middle(h)) }}"
-             hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
-             hx-vals='{"edited": "middle"}'
-             hx-target="#height-inputs" hx-swap="outerHTML" />
+    <label class="slider-field">Middle mm
+      <span class="slider-pair">
+        <input type="range" name="middle" step="0.1" min="0.6" max="2.2"
+               value="{{ '%.2f'|format(mid) }}" data-pair="height-middle"
+               hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+               hx-vals='{"edited": "middle"}'
+               hx-target="#height-inputs" hx-swap="outerHTML" />
+        <input type="number" name="middle" step="0.1" min="0.6" max="2.2"
+               value="{{ '%.2f'|format(mid) }}" data-pair="height-middle"
+               hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+               hx-vals='{"edited": "middle"}'
+               hx-target="#height-inputs" hx-swap="outerHTML" />
+      </span>
     </label>
-    <label>Side B mm
-      <input type="number" name="b" step="0.1" min="0.4" max="1.0" value="{{ h.b }}"
-             hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
-             hx-vals='{"edited": "b"}'
-             hx-target="#height-inputs" hx-swap="outerHTML" />
+    <label class="slider-field">Side B mm
+      <span class="slider-pair">
+        <input type="range" name="b" step="0.1" min="0.4" max="1.0" value="{{ h.b }}"
+               data-pair="height-b"
+               hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+               hx-vals='{"edited": "b"}'
+               hx-target="#height-inputs" hx-swap="outerHTML" />
+        <input type="number" name="b" step="0.1" min="0.4" max="1.0" value="{{ h.b }}"
+               data-pair="height-b"
+               hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
+               hx-vals='{"edited": "b"}'
+               hx-target="#height-inputs" hx-swap="outerHTML" />
+      </span>
     </label>
+    {# Wireframe stack bar: proportional A / mid / B bands out of the 3.0mm total. #}
+    <div class="height-bar" aria-hidden="true">
+      <div class="height-bar-a" style="flex-basis: {{ '%.1f'|format(h.a / 3.0 * 100) }}%"><span>A</span></div>
+      <div class="height-bar-mid" style="flex-basis: {{ '%.1f'|format(mid / 3.0 * 100) }}%"><span>mid</span></div>
+      <div class="height-bar-b" style="flex-basis: {{ '%.1f'|format(h.b / 3.0 * 100) }}%"><span>B</span></div>
+    </div>
   </fieldset>
 </div>

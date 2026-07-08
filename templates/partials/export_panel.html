@@ -6,20 +6,23 @@
    so the <mark> is visible without a click. export_error, not `error`, so tab_general's
    own general-error slot stays quiet. #}
 <details id="export-panel" class="export-panel" {% if export_error %}open{% endif %}>
-  <summary>Export</summary>
+  <summary>Export .3mf &darr;</summary>
+  {# .export-drop: single absolutely-positioned dropdown card below the topbar button
+     (details sits in the topbar now); mark + form share it so they stack, not overlap. #}
+  <div class="export-drop">
+    {% if export_error %}<mark class="error">{{ export_error }}</mark>{% endif %}
 
-  {% if export_error %}<mark class="error">{{ export_error }}</mark>{% endif %}
-
-  <form method="post" action="/chip/{{ chip_id }}/export">
-    <label>Export name
-      <input type="text" name="export_name" value="{{ doc.name }}" maxlength="100" />
-    </label>
-    <label>Format
-      <input type="text" value=".3mf" disabled />
-    </label>
-    <button type="submit">Export</button>
-    <button type="button" onclick="document.getElementById('export-panel').open = false">
-      Cancel
-    </button>
-  </form>
+    <form method="post" action="/chip/{{ chip_id }}/export">
+      <label>Export name
+        <input type="text" name="export_name" value="{{ doc.name }}" maxlength="100" />
+      </label>
+      <label>Format
+        <input type="text" value=".3mf" disabled />
+      </label>
+      <button type="submit">Export</button>
+      <button type="button" onclick="document.getElementById('export-panel').open = false">
+        Cancel
+      </button>
+    </form>
+  </div>
 </details>

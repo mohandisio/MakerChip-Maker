@@ -132,6 +132,35 @@
     if (faceField) faceField.value = svg.dataset.face;
   });
 
+  // Range/number slider pairs (Stage 5): inputs sharing a data-pair value mirror each
+  // other on `input`, BEFORE the `change` event htmx posts on — so a form that carries
+  // both (same name) always submits two equal values and werkzeug's .get is safe.
+  document.addEventListener("input", function (evt) {
+    const pair = evt.target.dataset && evt.target.dataset.pair;
+    if (!pair) return;
+    document.querySelectorAll('[data-pair="' + pair + '"]').forEach(function (el) {
+      if (el !== evt.target) el.value = evt.target.value;
+    });
+  });
+
+  // Viewport zoom (Stage 5, wireframe bottom-left control). Client-side only: scales
+  // .canvas-stack's max-width (the stack persists across OOB canvas swaps, so no
+  // reapply-on-swap needed). Drag/wheel math is unaffected — userPoint() derives doc
+  // coords from the svg's live screen CTM, whatever its rendered size.
+  const ZOOM = { value: 1, min: 0.5, max: 2, step: 0.1, baseWidth: 560 };
+  document.addEventListener("click", function (evt) {
+    const btn = evt.target.closest && evt.target.closest("[data-zoom]");
+    if (!btn) return;
+    const mode = btn.dataset.zoom;
+    if (mode === "in") ZOOM.value = Math.min(ZOOM.max, +(ZOOM.value + ZOOM.step).toFixed(2));
+    else if (mode === "out") ZOOM.value = Math.max(ZOOM.min, +(ZOOM.value - ZOOM.step).toFixed(2));
+    else ZOOM.value = 1;
+    const stack = document.querySelector(".canvas-stack");
+    if (stack) stack.style.maxWidth = Math.round(ZOOM.baseWidth * ZOOM.value) + "px";
+    const label = document.getElementById("zoom-label");
+    if (label) label.textContent = Math.round(ZOOM.value * 100) + "%";
+  });
+
   // Sync the two tab-button groups (sidebar General/Side A/Side B, canvas-top Side A/B
   // toggle) after every GET /chip/<id>/tab/<name> swap. Both groups live OUTSIDE the
   // swapped #sidebar-content (they're siblings in index.html), so a plain htmx swap never

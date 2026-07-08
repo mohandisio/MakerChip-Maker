@@ -1,8 +1,30 @@
 {% extends "base.html" %}
 {% block content %}
 <header class="topbar">
-  <strong>Makerchip Generator</strong>
-  <span id="chip-name" class="chip-name">{{ doc.name }}</span>
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+      <circle cx="11" cy="11" r="10" fill="#1c2538" />
+      <circle cx="11" cy="11" r="6.5" fill="#5b8def" />
+      <circle cx="11" cy="11" r="3" fill="#0a0e1a" />
+      <circle cx="11" cy="11" r="1.2" fill="#bcd4ff" />
+    </svg>
+    <strong>Makerchip</strong>
+    <span class="brand-sub">GENERATOR</span>
+  </div>
+  {# Styled by id, not class: routes_general's name OOB swap re-emits this span without
+     the class attribute, so an id selector is the only styling that survives a rename. #}
+  <span id="chip-name">{{ doc.name }}</span>
+  <div class="topbar-actions">
+    <span id="save-result"></span>
+    {# No name field: /save falls back to the doc name (editable in General / topbar). #}
+    <button type="button" hx-post="/chip/{{ chip_id }}/save"
+            hx-target="#save-result" hx-swap="outerHTML">Save</button>
+    <button type="button" hx-get="/gallery?modal=1"
+            hx-target="#gallery-modal" hx-swap="innerHTML">Gallery</button>
+    {# Export stays a <details> + plain form POST (htmx can't drive a download); the
+       summary is the wireframe's blue topbar button, the panel drops below the bar. #}
+    {% include "partials/export_panel.html" %}
+  </div>
 </header>
 
 <div class="layout">
@@ -37,15 +59,27 @@
   </aside>
 
   <main>
-    <div class="segmented side-toggle">
-      <button hx-get="/chip/{{ chip_id }}/tab/a" hx-target="#sidebar-content"
-              hx-indicator="#sidebar-spinner, #canvas-spinner" data-tab="a"
-              class="{{ 'active' if ctx.face == 'a' }}">Side A</button>
-      <button hx-get="/chip/{{ chip_id }}/tab/b" hx-target="#sidebar-content"
-              hx-indicator="#sidebar-spinner, #canvas-spinner" data-tab="b"
-              class="{{ 'active' if ctx.face == 'b' }}">Side B</button>
+    {# margin:auto wrapper centers the stack in the dot-grid viewport without the
+       clipped-top overflow that justify-content:center causes in a scroll container. #}
+    <div class="canvas-stack">
+      <div class="segmented side-toggle">
+        <button hx-get="/chip/{{ chip_id }}/tab/a" hx-target="#sidebar-content"
+                hx-indicator="#sidebar-spinner, #canvas-spinner" data-tab="a"
+                class="{{ 'active' if ctx.face == 'a' }}">&#9650;&nbsp; Side A</button>
+        <button hx-get="/chip/{{ chip_id }}/tab/b" hx-target="#sidebar-content"
+                hx-indicator="#sidebar-spinner, #canvas-spinner" data-tab="b"
+                class="{{ 'active' if ctx.face == 'b' }}">&#9660;&nbsp; Side B</button>
+      </div>
+      {% include "partials/canvas.html" %}
+      <div class="canvas-hint">Drag to reposition &middot; Scroll to scale</div>
     </div>
-    {% include "partials/canvas.html" %}
+    {# Client-side only viewport zoom (wireframe bottom-left control): canvas.js scales
+       .canvas-stack's max-width; survives OOB canvas swaps because the stack persists. #}
+    <div class="zoom-control">
+      <button type="button" data-zoom="out" title="Zoom out">&minus;</button>
+      <button type="button" data-zoom="reset" id="zoom-label" title="Reset zoom">100%</button>
+      <button type="button" data-zoom="in" title="Zoom in">+</button>
+    </div>
     {# Stage 5 batch 10: lives here (a direct <main> child), NOT inside canvas.html's
        #canvas-wrap -- #canvas-wrap OOB-swaps on every content/color/position edit, which
        used to destroy+recreate this div each time. As a sibling it survives every swap as
@@ -57,4 +91,7 @@
     <div id="thumb3d" data-chip-id="{{ chip_id }}" data-mesh-url="{{ url_for('mesh_json', chip_id=chip_id) }}"></div>
   </main>
 </div>
+{# Gallery modal mount point: topbar Gallery button hx-gets /gallery?modal=1 into here;
+   closing empties it (see gallery_modal.html). #}
+<div id="gallery-modal"></div>
 {% endblock %}

@@ -15,8 +15,15 @@
     <label>Y mm
       <input type="number" name="y" step="0.5" min="-25" max="25" value="{{ t.y }}" />
     </label>
-    <label>Scale
-      <input type="number" name="scale" step="0.05" min="0.1" max="3.0" value="{{ t.scale }}" />
+    {# Range + number pair, both named scale — canvas.js data-pair sync keeps them equal
+       on input, so the form's duplicate name always posts one consistent value. #}
+    <label class="slider-field">Scale
+      <span class="slider-pair">
+        <input type="range" name="scale" step="0.05" min="0.1" max="3.0" value="{{ t.scale }}"
+               data-pair="content-scale-{{ f }}" />
+        <input type="number" name="scale" step="0.05" min="0.1" max="3.0" value="{{ t.scale }}"
+               data-pair="content-scale-{{ f }}" />
+      </span>
     </label>
   </form>
 </div>

@@ -272,6 +272,64 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
   expanded view should support drag-to-rotate.
 
 **Stage 5 progress:**
+- **Batch 11 DONE** (uncommitted; 260 tests green, up from 258; ruff clean; live-verified
+  every flow on port 5055): **wireframe styling sync + wireframe UX features** (user's
+  Mockup/Makerchip Generator Wireframe.html — the real markup is inside its bundler
+  wrapper's `__bundler/template` script tag).
+  (1) **Dark theme**: base.html sets `data-theme="dark"`; app.css rewritten — wireframe
+  palette mapped onto Pico custom properties (#0a0e1a bg / #0e1422 panels / #0c1220
+  inputs / #232d49 borders / #5b8def accent / #1d3a6e+#bcd4ff active), full-height app
+  shell (52px topbar, 288px sidebar w/ own scroll, dot-grid #070a13 canvas viewport),
+  disc drop shadow, uppercase micro-legends. All batch-9/10 functional CSS preserved
+  (density vars, fieldset flex, spinner mechanics, thumb3d anchoring). Two Pico
+  specificity gotchas: Pico's grouped `:is()` selectors carry (0,1,1) — ghost-button
+  override needs `:where(#sidebar) :is(button,[type=submit],a[role=button])`, and
+  anything that must beat it (e.g. `button.add-slot`) needs (0,1,1)+later. **Bug fixed
+  in passing**: routes_general's name OOB re-emits `<span id="chip-name">` without its
+  class — topbar styling keys on the id so it survives renames.
+  (2) **Topbar Save/Gallery/Export** (wireframe layout): Save = htmx POST /save w/ no
+  name field (route falls back to doc name) into `#save-result` (green pill); Gallery
+  button opens the modal (below); Export stays a `<details>` + plain form POST (htmx
+  can't download) — summary styled as the blue topbar button, panel = absolute amber
+  `.export-drop` dropdown. Sidebar Save/Gallery/Export fieldsets removed from
+  tab_general.html (~300px density win, closes that backlog item). save_result.html no
+  longer OOB-includes the gallery (modal fetches fresh per open; test updated).
+  (3) **Sliders + height stack bar**: border thickness / heights / content scale are
+  range+number pairs, BOTH carrying the field name — canvas.js's generic `data-pair`
+  sync mirrors values on `input` (before htmx's `change` post), so duplicate names
+  always submit equal values (werkzeug .get takes the first). height_inputs.html adds
+  the proportional A/mid/B stack bar (re-renders with each solve; verified a=1.0 →
+  middle 1.40 solver roundtrip live).
+  (3b) **Pixel dot grid** (user request, retro take on the wireframe's dot grid): main's
+  background = two SVG data-URI tile layers — 2x2 hard-edged pixel dot every 20px
+  (#2b365f) + pixel-cross every 100px (#3d4c85, graph-paper depth) — instead of
+  radial-gradient circles (those antialias into soft blobs). GOTCHA: Pico sets
+  `background-repeat: no-repeat` on main — without an explicit `background-repeat:
+  repeat` the "grid" renders as ONE dot + ONE cross at the origin (looked like a stray
+  character in screenshots; debugged by recoloring the tiles red/lime live).
+  (4) **Canvas zoom control**: bottom-left −/%/＋ (wireframe), client-side only —
+  canvas.js scales `.canvas-stack` max-width (560px base, 0.5–2.0×); the stack persists
+  across OOB canvas swaps so no reapply needed; drag/wheel math unaffected (userPoint
+  derives from the live screen CTM).
+  (5) **Gallery modal w/ previews**: GET /gallery?modal=1 → gallery_modal.html chrome
+  (backdrop/× close = empty `#gallery-modal`, inline onclick per export_panel
+  precedent); bare /gallery + delete re-render return only `#gallery-list`
+  (gallery.html card grid) so in-modal swaps keep the chrome — verified live (delete
+  4→3 cards, overlay intact). Cards carry side-A SVG previews built via the same
+  regions/svgrender pipeline (geometry LRU makes repeat opens cache hits); preview
+  build failures log + render a placeholder instead of 500ing the list. Preview `<g>`s
+  are deliberately id-less (id="content" belongs to the live canvas; canvas.js drag
+  delegation keys on it). Load stays a plain `<a href>` (full-session swap). Old
+  gallery-table CSS removed; the "gallery refetch-per-render" accepted-tradeoff note is
+  moot (fetch-fresh-per-open is now the design, documented in routes_gallery docstring).
+  Files: routes_gallery.py (previews/modal/save), gallery.html (rewritten),
+  gallery_modal.html (new), save_result.html, export_panel.html (.export-drop wrapper),
+  index.html, tab_general.html, height_inputs.html, transform_inputs.html, canvas.html
+  (canvas label), base.html, canvas.js (+pair sync, +zoom), app.css (rewritten).
+  Untouched: all geometry/bake/store Python except routes_gallery.py;
+  routes_face/general/export and thumb3d.js untouched. NOTE: flask-dev launch config
+  runs WITHOUT --debug — Jinja templates cache until server restart; restart after
+  template edits before live-verifying.
 - **Batch 10 DONE** (`6f3ae10` + review follow-up `040a08e`; combined review APPROVED —
   reviewer read the rewritten thumb3d.js fully, live-verified all three fixes incl. the
   deep-link ?tab=b face-B start, and found one cosmetic cursor leak: bindOrbit's inline
@@ -615,16 +673,19 @@ Planning-audit additions (2026-07-03 — specced earlier, never built):
   again with batch-9 density work — consolidate).
 - `regions.py` dash_dot branch duplicates `_dots` radius/mid_r math (~6 lines, batch-6
   reviewer — extract shared helper; re-run a decoration bake sweep after ANY change here).
-- Sidebar density second pass: ~300px scroll remains on General at 982px viewport
-  (batch 9 accepted partial win; candidates: collapse Save/Gallery/Export into
-  details/summary, or two-column fieldset rows).
+- ~~Sidebar density second pass~~ (RESOLVED batch 11: Save/Gallery/Export moved to the
+  topbar, General tab lost three fieldsets). **MERGE WARNING**: unmerged branch
+  `claude/admiring-kalam-b197a1` (`19f42eb`) contains its own details/summary collapse of
+  those same fieldsets — that part is superseded by batch 11; cherry-pick only its other
+  fixes (_dot helper, :memory: rejection, RGBA area bound) if merging.
 - `create_app(":memory:")` fails at factory (pre-existing Store reconnect-per-op trait,
   accepted since Task 3 — either document as unsupported or give Store a persistent
   in-memory mode via shared connection).
 - RGBA transparency test asserts via region count, not explicit area bound (batch-9
   reviewer nit — make it self-documenting).
-- Gallery refetch-per-render + logo double-image_regions: both ACCEPTED tradeoffs,
-  why-commented — do not "fix" without re-reading those comments.
+- Logo double-image_regions: ACCEPTED tradeoff, why-commented — do not "fix" without
+  re-reading the comment. (Gallery refetch note retired batch 11: fetch-fresh-per-open
+  is the modal's design.)
 - Logo-suggestion decision point: keep nearest-slot suggestions? (user verdict from
   real use pending — revert is ~3 lines in routes_face.py.)
 Success: daily-drivable tool; UX validated by real use, not spec.
