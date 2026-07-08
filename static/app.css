@@ -74,6 +74,7 @@ main {
   flex-direction: column;
   align-items: center;
   gap: 0.75rem;
+  position: relative; /* anchors #thumb3d, Stage 5 batch 10 -- see rule below */
 }
 
 /* segmented button rows (tabs, side toggle, type selector) */
@@ -108,6 +109,7 @@ main {
 #canvas-wrap {
   width: 100%;
   max-width: 520px;
+  position: relative; /* anchors #canvas-spinner; #thumb3d anchors to <main> instead (below) */
 }
 #canvas {
   display: block;
@@ -191,14 +193,16 @@ mark.warnings span {
   display: block;
 }
 
-/* 3D preview thumbnail (Stage 5 batch 5, MakerWorld-style) */
-#canvas-wrap {
-  position: relative; /* anchors #thumb3d's absolute positioning */
-}
+/* 3D preview thumbnail (Stage 5 batch 5, MakerWorld-style; re-anchored batch 10). Anchored
+   to <main> (the whole canvas column/window, position:relative above) with a flat 16px
+   inset, NOT to #canvas-wrap -- #canvas-wrap shrink-wraps to the SVG's own square box
+   (max-width 520px) and centers within main, so on wide viewports it can sit well short of
+   main's actual right edge. Anchoring to main keeps the thumb pinned to the true window
+   corner regardless of how much empty space main has beside the disc. */
 #thumb3d {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
+  right: 16px;
+  bottom: 16px;
   width: 120px;
   height: 120px;
   border: 1px solid var(--pico-muted-border-color);
@@ -228,6 +232,7 @@ mark.warnings span {
 .thumb3d-stage canvas {
   display: block;
   border-radius: var(--pico-border-radius);
+  cursor: grab; /* drag-orbit, Stage 5 batch 10 -- thumb3d.js swaps to "grabbing" mid-drag */
 }
 
 /* gallery table (Stage 5 batch 9 #4): fixed layout + truncated name keeps rows inside the

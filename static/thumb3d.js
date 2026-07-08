@@ -8,14 +8,13 @@
 // the div, and again after any htmx swap that can change geometry or color: the canvas
 // OOB swap (#canvas-wrap, covers content/position/color edits) AND the height-inputs swap
 // (#height-inputs, bake-only -- heights never touch the canvas but DO reshape the 3D
-// z-bands, so staleness there would be wrong even though it's cheap to ignore). Both are
-// debounced 500ms so a burst of edits doesn't spam the mesh endpoint.
+// z-bands). Both debounced 500ms so a burst of edits doesn't spam the mesh endpoint.
 //
-// #thumb3d itself is re-rendered by the server on every canvas swap (it lives inside
-// canvas.html's #canvas-wrap), so this module keeps the live THREE objects (renderer,
-// scene, camera) in module-level singleton state and re-attaches the canvas element into
-// whatever #thumb3d div currently exists in the DOM, rather than tearing everything down
-// and rebuilding on every swap.
+// Stage 5 batch 10: #thumb3d now lives OUTSIDE canvas.html (a stable sibling of
+// #canvas-wrap in index.html, anchored to <main> -- see app.css) so an OOB canvas swap no
+// longer destroys/recreates it. That killed the old "re-init on node replacement" trick
+// that used to drive mesh refetch + face tracking, so this module now listens directly for
+// svg#canvas appearing in a swap instead.
 
 import * as THREE from "three";
 
@@ -23,12 +22,16 @@ const state = {
   renderer: null,
   scene: null,
   camera: null,
-  group: null, // rotated for auto-spin; holds all part meshes
+  faceGroup: null, // static per-face flip (rotation.x = 0 for A, PI for B)
+  spinGroup: null, // child of faceGroup; auto-spins on z, manual-orbits on x/y in overlay
   meshes: [], // current part Mesh objects, disposed+rebuilt per fetch
   raf: null,
   expanded: false,
+  overlayDragged: false, // once true, auto-spin pauses until overlay closes (simpler than
+  // resume-after-release: the user is looking right at it, no reason to yank control back)
   fetchTimer: null,
   lastUrl: null,
+  face: "a",
 };
 
 function ensureScene() {
@@ -44,17 +47,35 @@ function ensureScene() {
   dir.position.set(30, -20, 60);
   state.scene.add(dir);
 
-  state.group = new THREE.Group();
-  state.scene.add(state.group);
+  // faceGroup > spinGroup > meshes. faceGroup holds the static face-b flip (rotation
+  // about X, chosen so it inverts which side points at the camera without also mirroring
+  // left/right -- see setFace). spinGroup is a CHILD so its own auto-spin/orbit rotation
+  // is always expressed in the same local axes regardless of which face is flipped in;
+  // only the on-screen result looks mirrored, the code doesn't need face-conditional math.
+  state.faceGroup = new THREE.Group();
+  state.spinGroup = new THREE.Group();
+  state.faceGroup.add(state.spinGroup);
+  state.scene.add(state.faceGroup);
 
   state.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   state.renderer.setClearColor(0x000000, 0);
   state.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  bindOrbit(state.renderer.domElement);
+}
+
+// Camera looks from above (+z-ish) by default, so face A (top, z near 3) is what's
+// visible. Rotating the group PI about X swaps which side faces the camera -- X (not Y)
+// keeps the flip reading as "tip it away from me" rather than a left/right mirror, which
+// matches how you'd actually turn a coin over to see its other face.
+function setFace(face) {
+  if (face !== "a" && face !== "b") return;
+  state.face = face;
+  if (state.faceGroup) state.faceGroup.rotation.x = face === "b" ? Math.PI : 0;
 }
 
 function clearMeshes() {
   for (const m of state.meshes) {
-    state.group.remove(m);
+    state.spinGroup.remove(m);
     m.geometry.dispose();
     m.material.dispose();
   }
@@ -70,7 +91,7 @@ function buildMeshes(parts) {
     geom.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ color: part.color });
     const mesh = new THREE.Mesh(geom, mat);
-    state.group.add(mesh);
+    state.spinGroup.add(mesh);
     state.meshes.push(mesh);
   }
 }
@@ -95,7 +116,10 @@ function scheduleLoad(url) {
 
 function animate() {
   state.raf = requestAnimationFrame(animate);
-  if (state.group) state.group.rotation.z += 0.006; // rotate the group, not the camera
+  // thumbnail always auto-spins; the overlay auto-spins too until the user grabs it, per
+  // the "stays manual once touched" choice (reset in closeOverlay so the small thumbnail
+  // is never left stuck at a dragged angle).
+  if (!state.overlayDragged) state.spinGroup.rotation.z += 0.006;
   state.renderer.render(state.scene, state.camera);
 }
 
@@ -115,6 +139,42 @@ function attach(container, px) {
   const el = state.renderer.domElement;
   if (el.parentElement !== container) container.appendChild(el);
   sizeRenderer(el, px);
+}
+
+// Pointer-drag orbit, bound once on the renderer's canvas (same DOM node moves between
+// the thumb div and the overlay stage -- see attach()). Gated on state.expanded so drags
+// only affect the overlay view; the small thumbnail ignores pointer moves entirely (its
+// own click-to-open listener is separate, on the #thumb3d div).
+function bindOrbit(el) {
+  let dragging = false;
+  let last = null;
+  el.addEventListener("pointerdown", (evt) => {
+    if (!state.expanded) return;
+    dragging = true;
+    state.overlayDragged = true;
+    last = { x: evt.clientX, y: evt.clientY };
+    el.setPointerCapture(evt.pointerId);
+    el.style.cursor = "grabbing";
+  });
+  el.addEventListener("pointermove", (evt) => {
+    if (!dragging) return;
+    const dx = evt.clientX - last.x;
+    const dy = evt.clientY - last.y;
+    last = { x: evt.clientX, y: evt.clientY };
+    state.spinGroup.rotation.y += dx * 0.01;
+    state.spinGroup.rotation.x = Math.max(
+      -Math.PI / 2,
+      Math.min(Math.PI / 2, state.spinGroup.rotation.x + dy * 0.01)
+    );
+  });
+  function stop(evt) {
+    if (!dragging) return;
+    dragging = false;
+    el.style.cursor = "grab";
+    if (el.hasPointerCapture && el.hasPointerCapture(evt.pointerId)) el.releasePointerCapture(evt.pointerId);
+  }
+  el.addEventListener("pointerup", stop);
+  el.addEventListener("pointercancel", stop);
 }
 
 function buildOverlay() {
@@ -138,6 +198,11 @@ function closeOverlay() {
   if (thumb) attach(thumb, 120);
   overlay.remove();
   state.expanded = false;
+  // reset manual orbit so the thumbnail resumes its normal spin from a clean pose, not
+  // wherever the user last dragged it to.
+  state.overlayDragged = false;
+  state.spinGroup.rotation.x = 0;
+  state.spinGroup.rotation.y = 0;
   document.removeEventListener("keydown", onEscape);
 }
 
@@ -154,17 +219,13 @@ function openOverlay() {
   document.addEventListener("keydown", onEscape);
 }
 
-// Idempotent init: called on first sight of #thumb3d and again after every htmx swap that
-// replaces it. WebGL context-loss/absence (headless test envs, ancient GPUs) -> hide the
-// div silently rather than throwing into htmx's event pipeline.
+// Idempotent init: called on first sight of #thumb3d. Batch 10: #thumb3d is now a stable
+// sibling of #canvas-wrap (never recreated by an OOB swap), so this really only ever runs
+// once per page load -- kept idempotent anyway in case a future refactor reintroduces
+// node replacement. WebGL context-loss/absence (headless test envs, ancient GPUs) -> hide
+// the div silently rather than throwing into htmx's event pipeline.
 function initThumb(div) {
-  if (div.dataset.thumb3dBound) {
-    // Same div instance already wired (e.g. a swap that didn't replace this node) --
-    // still re-attach in case the canvas got detached, and refresh geometry.
-    if (!state.expanded) attach(div, 120);
-    scheduleLoad(div.dataset.meshUrl);
-    return;
-  }
+  if (div.dataset.thumb3dBound) return;
   try {
     ensureScene();
   } catch (e) {
@@ -176,20 +237,31 @@ function initThumb(div) {
   div.addEventListener("click", openOverlay);
   attach(div, 120);
   if (!state.raf) animate();
+  const canvas = document.getElementById("canvas");
+  setFace(canvas ? canvas.dataset.face : "a");
   scheduleLoad(div.dataset.meshUrl);
 }
 
+// svg#canvas carries data-face; find it inside (or as) whatever node htmx just swapped in.
+function canvasIn(target) {
+  if (!target || !target.querySelector) return null;
+  if (target.id === "canvas") return target;
+  return target.matches && target.matches("svg#canvas") ? target : target.querySelector("#canvas");
+}
+
 function onPossibleSwap(target) {
-  if (!target || !target.querySelector) return;
-  const thumb =
-    target.id === "thumb3d" ? target : target.querySelector("#thumb3d");
-  if (thumb) {
-    initThumb(thumb);
+  if (!target) return;
+  const canvas = canvasIn(target);
+  if (canvas) {
+    // covers content/position/color edits AND face-tab switches (both OOB the canvas) --
+    // geometry or z-bands may have changed either way, and the visible face may have too.
+    setFace(canvas.dataset.face);
+    if (state.lastUrl) scheduleLoad(state.lastUrl);
     return;
   }
-  // heights swap replaces #height-inputs, not #thumb3d -- bake-only proportions still
+  // heights swap replaces #height-inputs, not the canvas -- bake-only proportions still
   // change the 3D mesh, so refetch using whatever URL we last saw even though this swap
-  // target isn't the thumb div itself.
+  // target isn't the canvas or thumb div.
   if ((target.id === "height-inputs" || target.matches?.("#height-inputs")) && state.lastUrl) {
     scheduleLoad(state.lastUrl);
   }

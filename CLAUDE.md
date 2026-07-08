@@ -251,6 +251,7 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
 ~~Gear-edge silhouettes~~ (DONE, batch 7 — parametric disc outline).
 ~~Full-height border + shared-slot watertightness~~ (DONE, batch 8 — the "oreo" fix).
 ~~UI/UX polish (transparency/tab-state/density/gallery/debounce/spinners)~~ (DONE, batch 9).
+~~3D-thumbnail fixes (face-aware view/anchoring/drag-orbit)~~ (DONE, batch 10 — last of the triage).
 
 **Real-use feedback triage (2026-07-08, user's first hands-on session; batches 8-10):**
 - **Batch 8 (border/bake geometry) — DONE, see full entry below.** (a) bg/border_accent shared-slot → non-watertight
@@ -271,6 +272,61 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
   expanded view should support drag-to-rotate.
 
 **Stage 5 progress:**
+- **Batch 10 DONE** (`PENDING_SHA`, 258 tests green unchanged -- no Python files touched,
+  JS/CSS/template only; live-verified all three fixes on port 5055): the 3D-thumbnail
+  feedback batch, all real logic in `static/thumb3d.js`.
+  (1) **Face-aware view**: `state.group` split into `faceGroup` (static per-face flip) >
+  `spinGroup` (auto-spin + manual orbit, holds the meshes) -- `setFace(face)` sets
+  `faceGroup.rotation.x = face === "b" ? Math.PI : 0`. X (not Y) chosen so the flip reads
+  as "tip the coin away from you" rather than a left/right mirror; the camera stays fixed
+  at (0,-55,45) looking at the origin (face A / top / z~3 faces it by default), and PI
+  about X swaps which side points at the camera without touching left/right. Face read
+  from `svg#canvas`'s `data-face` attr on init AND on every htmx:afterSwap that swaps the
+  canvas in (tab switch OR content/color/position edits all OOB it) -- `onPossibleSwap`
+  calls `setFace` unconditionally, replacing the old "div got recreated -> reinit" trigger
+  (see (2)). Live-verified: QR on Side A + text "B" on Side B, switched tabs both
+  directions -- an injected debug probe confirmed `faceGroup.rotation.x` flips 0<->PI
+  exactly on the swap, and the thumbnail visibly showed the QR pattern on A / the
+  (mirrored, matching the physical bake) "B" glyph on B.
+  (2) **Anchoring**: `#thumb3d` moved OUT of canvas.html's `#canvas-wrap` to a stable
+  sibling inside `<main>` (index.html), anchored `position:absolute; right:16px;
+  bottom:16px` against `<main>` (now `position:relative`) instead of `#canvas-wrap`.
+  Reasoning: `#canvas-wrap` is `width:100%; max-width:520px` and gets centered inside
+  `<main>` by its flex `align-items:center`, so on wide viewports it can sit well short of
+  the real window edge -- the old anchor put the thumb at the SVG's own corner, not the
+  canvas column's edge. `<main>` spans the full grid track, so anchoring there pins the
+  thumb to the true right edge regardless of empty space beside the disc. `#canvas-wrap`
+  keeps its own `position:relative` for `#canvas-spinner`, unaffected. Consequence: since
+  `#thumb3d` is no longer inside the OOB-swapped fragment, it's never destroyed/recreated
+  by a canvas edit -- this is *why* face-tracking had to move to a `svg#canvas`-targeted
+  listener instead of the old recreate-triggered one (documented in the file's header).
+  Live-verified at 1512x982 (thumb sits well clear of the disc) and 1000x900 (disc grows
+  to fill the narrower column, some corner overlap reappears -- acceptable per spec's "not
+  overlapping if avoidable at typical sizes"); anchor tracks `<main>`'s box on resize via
+  plain CSS, no JS needed.
+  (3) **Drag-orbit in overlay**: `bindOrbit()` binds pointerdown/move/up/cancel once on
+  the singleton renderer canvas, gated on `state.expanded` so the small thumbnail ignores
+  pointer drags entirely (its separate click-to-open listener is untouched). dx ->
+  `spinGroup.rotation.y`, dy -> `spinGroup.rotation.x` clamped [-PI/2, PI/2];
+  `setPointerCapture`/`releasePointerCapture` (feature-detect guarded, matching canvas.js's
+  existing style). Auto-spin (`spinGroup.rotation.z += 0.006`/frame) pauses the instant a
+  drag starts (`overlayDragged` flag) and **stays manual for the rest of that overlay
+  session** -- simpler than resume-on-release, per the task's own "pick simpler" allowance
+  (commented in `animate()`) -- reset to auto + orbit zeroed in `closeOverlay()` so the
+  small thumbnail always resumes from a clean, un-tilted pose. Cursor: `grab`/`grabbing`.
+  Live-verified via synthetic PointerEvents dispatched at the overlay canvas: a (dx=120,
+  dy=-60) drag produced `rotation.y=1.2, rotation.x=-0.6` exactly (the 0.01 factor),
+  `rotation.z` frozen for the following second (auto-spin genuinely paused, not just
+  slow); Escape closed the overlay and reset both to 0, confirmed by immediate readback.
+  (Note: a *later* multi-second poll of `rotation.z` after closing looked frozen too, but
+  `document.hidden` was `true` at that point -- Chrome throttles rAF in a
+  backgrounded/headless tab, unrelated to this code; the earlier idle-period advance from
+  0 -> 0.138 before any drag already proves the loop runs normally with the tab focused.)
+  Files: `static/thumb3d.js` (rewritten), `static/app.css` (anchoring rule moved from
+  `#canvas-wrap` to `<main>`+`#thumb3d`, `#canvas-wrap` keeps `position:relative` for the
+  spinner, grab cursor added on the overlay canvas), `templates/index.html` (`#thumb3d`
+  now a `<main>` child after the canvas include), `templates/partials/canvas.html`
+  (`#thumb3d` line removed, neighboring comment updated). No Python files touched.
 - **Batch 9 DONE** (`ce8f86e`, 258 tests green up from 256; ruff clean; stage3 CLI image
   path re-verified PASS unchanged; live-verified all six fixes on port 5055, incl. a
   synthesized-in-browser transparent PNG POSTed straight to `/content` via fetch): the

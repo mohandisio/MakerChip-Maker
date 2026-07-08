@@ -5,7 +5,8 @@
   {# Re-rendered fresh on every canvas.html render (incl. OOB swaps) -- a plain (not
      display:none) instance is always present pre-swap for htmx to find via hx-indicator,
      and the post-swap instance is always freshly hidden (never carries .htmx-request
-     over). Top-right so it doesn't collide with #thumb3d (bottom-right). #}
+     over). Top-right so it doesn't collide with #thumb3d (bottom-right of <main>,
+     Stage 5 batch 10 -- lives outside this partial now so OOB swaps don't recreate it). #}
   <div id="canvas-spinner" class="spinner" aria-hidden="true">rendering…</div>
   {% if warnings %}
   <mark class="warnings">
@@ -33,5 +34,4 @@
       </g>
     </g>
   </svg>
-  <div id="thumb3d" data-chip-id="{{ chip_id }}" data-mesh-url="{{ url_for('mesh_json', chip_id=chip_id) }}"></div>
 </div>

@@ -46,6 +46,15 @@
               class="{{ 'active' if ctx.face == 'b' }}">Side B</button>
     </div>
     {% include "partials/canvas.html" %}
+    {# Stage 5 batch 10: lives here (a direct <main> child), NOT inside canvas.html's
+       #canvas-wrap -- #canvas-wrap OOB-swaps on every content/color/position edit, which
+       used to destroy+recreate this div each time. As a sibling it survives every swap as
+       one stable node; thumb3d.js listens for htmx:afterSwap on svg#canvas itself (face +
+       mesh refetch) instead of relying on its own recreation. Anchored to <main> (the full
+       canvas WINDOW, position:relative in app.css) rather than #canvas-wrap (which
+       shrink-wraps to the SVG's own box and can float short of main's right edge on wide
+       viewports) -- see app.css for the batch-10 anchoring comment. #}
+    <div id="thumb3d" data-chip-id="{{ chip_id }}" data-mesh-url="{{ url_for('mesh_json', chip_id=chip_id) }}"></div>
   </main>
 </div>
 {% endblock %}
