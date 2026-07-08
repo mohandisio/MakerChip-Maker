@@ -57,6 +57,9 @@ def create_app(db_path="makerchips.db"):
     # literals (Stage 5: palette cap raised 5 -> 8) — same globals-exposure precedent as middle.
     app.jinja_env.globals["PALETTE_MIN"] = document.PALETTE_MIN
     app.jinja_env.globals["PALETTE_MAX"] = document.PALETTE_MAX
+    # decoration <select> options come from the same whitelist the route validates against
+    # (a hardcoded template tuple would silently diverge when a style is added)
+    app.jinja_env.globals["DECORATION_STYLES"] = document.DECORATION_STYLES
 
     # --- shared helpers ------------------------------------------------------------------
 

@@ -196,7 +196,7 @@ def test_dots_stay_within_ring():
     assert accent.geom.within(annulus.buffer(0.01))
 
 
-def test_decoration_style_change_busts_cache(monkeypatch):
+def test_decoration_style_change_busts_cache():
     d = document.new_doc()
     d["border"]["thickness_mm"] = 2.0
     regions.clear_cache()

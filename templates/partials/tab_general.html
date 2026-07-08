@@ -61,7 +61,7 @@
       </label>
       <label>Decoration
         <select name="decoration_style">
-          {% for style in ("solid", "dashes", "dots", "dash_dot", "inner_dash", "sunburst") %}
+          {% for style in DECORATION_STYLES %}
           <option value="{{ style }}" {{ 'selected' if style == doc.border.decoration.style }}>
             {{ style }}
           </option>
