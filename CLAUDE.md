@@ -250,6 +250,7 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
 ~~Border decoration~~ (DONE, batch 6 — 5 ink presets from user's 2k_kevin reference).
 ~~Gear-edge silhouettes~~ (DONE, batch 7 — parametric disc outline).
 ~~Full-height border + shared-slot watertightness~~ (DONE, batch 8 — the "oreo" fix).
+~~UI/UX polish (transparency/tab-state/density/gallery/debounce/spinners)~~ (DONE, batch 9).
 
 **Real-use feedback triage (2026-07-08, user's first hands-on session; batches 8-10):**
 - **Batch 8 (border/bake geometry) — DONE, see full entry below.** (a) bg/border_accent shared-slot → non-watertight
@@ -270,6 +271,70 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
   expanded view should support drag-to-rotate.
 
 **Stage 5 progress:**
+- **Batch 9 DONE** (`ce8f86e`, 258 tests green up from 256; ruff clean; stage3 CLI image
+  path re-verified PASS unchanged; live-verified all six fixes on port 5055, incl. a
+  synthesized-in-browser transparent PNG POSTed straight to `/content` via fetch): the
+  UI/UX polish batch from the user's first hands-on session.
+  (1) **PNG transparency**: `inputs.image_regions` opened RGBA sources, built an
+  `alpha < 128` mask (binary cut, opaque >= 128), and excludes those pixels from every
+  quantize-index's region mask (`mask & ~transparent`) rather than letting a bare
+  `.convert("RGB")` flatten them to black — a transparent-background logo no longer grows
+  a printed square. RGB-only uploads take the exact old path (`transparent=None`),
+  byte-identical geometry, proven by keeping the existing PNG-fixture tests green
+  untouched. New `rgba_png_bytes` fixture (conftest.py) + 2 tests (test_inputs.py); live
+  check: uploaded a synthesized 16x16 RGBA (2 opaque corner squares, transparent
+  elsewhere) → region list showed exactly `img0`/`img1`/`bg`, no third full-canvas region,
+  canvas rendered only the two small shapes.
+  (2)+(6) **Tab active-state sync**: sidebar tabs (General/Side A/Side B) and the
+  canvas-top Side A|B toggle live outside the htmx-swapped `#sidebar-content`, so their
+  `.active` class only ever updated on a full page load — every htmx tab switch left both
+  groups stale. Fix: `data-tab` attrs on all five buttons + a `canvas.js` `htmx:afterSwap`
+  listener keyed on the request path (`/tab/(general|a|b)$`) that syncs both groups from
+  one source of truth. Live-verified bidirectionally (sidebar click lights canvas toggle
+  and vice versa) — the first bidirectional check falsely looked broken because the click
+  tool clicks at cached on-screen coordinates and a prior test had scrolled the page,
+  landing off-element; a plain `.click()` via eval proved the sync logic itself was
+  correct both directions. `.segmented button.active` was already a clear blue/white
+  contrast (rgb(1,114,173) vs rgb(82,95,122), both white text) — the "no color change"
+  complaint was this same stale-class bug, not a missing style.
+  (3) **Sidebar density**: `#sidebar` now overrides Pico's own spacing custom properties
+  (`--pico-spacing`, `--pico-block/form-element-spacing-*`) instead of hand-patching every
+  element — the idiomatic Pico lever, since its own component CSS computes padding/margins
+  off these vars. Paired with a generic `#sidebar fieldset` flex-wrap layout (labels default
+  to a 80px-basis column, sit 2-3 per row; every other direct fieldset child — palette
+  editor, gallery table, save-result slot — defaults to a full-width row) since Border/
+  Outline/Base-color wrap their fields in an inner `<form>` for hx-post scoping and
+  height_inputs.html doesn't, both shapes covered. Measured via `sidebarScrollHeight` at
+  1512x982: 1798px -> 1277px (29% cut) through five iterations, all screenshot-checked for
+  legibility; General still needs ~300px of scroll past Save/Gallery/Export — accepted per
+  the task's own "judgment call" latitude rather than chasing the last stretch at the cost
+  of readability (native `<select>` text was already truncating at the larger size).
+  (4) **Gallery overflow**: `gallery.html` dropped the separate Updated column (folded into
+  a `title` attribute on the name cell alongside the full untruncated name) and switched
+  Load/Delete to compact outline buttons; `app.css` adds `table-layout:fixed` + `max-width:0`
+  ellipsis truncation on the name cell so the table can never exceed the sidebar. Live
+  check: saved a chip named "A Very Long Chip Name That Should Definitely Overflow The
+  Sidebar Column Width" — table stayed 292px inside a 320px sidebar, name visibly clipped
+  with `title` carrying the full text + date.
+  (5) **QR debounce**: `hx-trigger="keyup changed delay:400ms"` -> `delay:600ms` on the URL
+  input (Apply button unchanged as the instant path); attribute value confirmed live.
+  (7) **Loading indicators**: two persistent `.spinner` elements (`#sidebar-spinner` as a
+  sibling of `#sidebar-content` so tab-content swaps never destroy it; `#canvas-spinner`
+  rendered fresh inside `canvas.html` on every OOB swap) wired via `hx-indicator` on tab
+  switches, QR/text/logo content posts and type-selector buttons, and the palette/border/
+  outline forms (not base_slot/heights — bake-only, no OOB canvas, matches the existing
+  `touches_geometry` distinction in routes_general.py). CSS is a plain
+  `.spinner{opacity:0} .spinner.htmx-request{opacity:1}` rule (no reliance on htmx's
+  auto-injected `.htmx-indicator` styles). Live-verified via `MutationObserver` that a real
+  tab-switch request adds/removes `.htmx-request` on both spinners, and via a fresh
+  throwaway `.spinner` element that idle opacity is genuinely 0 (a same-tick
+  add-then-remove test on the live element produced a stuck-at-1 read — isolated as a
+  transition/eval-timing artifact of that test script, not a real bug, since both a fresh
+  reload and a fresh element confirmed the mechanism is correct).
+  Untouched per constraint: chip.py, bake.py, regions.py, svgrender.py, document.py,
+  store.py, validate.py, routes_general.py, routes_export.py, routes_gallery.py,
+  thumb3d.js, app.py (no template var was needed), routes_face.py (transparency fix lives
+  entirely in inputs.py, as expected — upload branch untouched).
 - **Batch 8 DONE** (`7acc6c1` + review follow-ups `6e23dc1`; combined review APPROVED —
   reviewer re-ran 75/75 fresh sweep bakes across all four matrices, reproduced the
   pre-fix AttributeError crash at ba75357 exactly, and measured decorated-border↔base
