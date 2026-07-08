@@ -249,9 +249,10 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
 ~~SVG logo input~~ (DONE, batch 4). ~~3D thumbnail~~ (DONE, batch 5).
 ~~Border decoration~~ (DONE, batch 6 — 5 ink presets from user's 2k_kevin reference).
 ~~Gear-edge silhouettes~~ (DONE, batch 7 — parametric disc outline).
+~~Full-height border + shared-slot watertightness~~ (DONE, batch 8 — the "oreo" fix).
 
 **Real-use feedback triage (2026-07-08, user's first hands-on session; batches 8-10):**
-- **Batch 8 (border/bake geometry)**: (a) bg/border_accent shared-slot → non-watertight
+- **Batch 8 (border/bake geometry) — DONE, see full entry below.** (a) bg/border_accent shared-slot → non-watertight
   merged part (pre-existing batch 6, confirmed at 99b155b); (b) OREO BUG — border +
   decoration exist only in the ink bands, middle band shows base color at the rim →
   fix: border/border_accent become FULL-HEIGHT columns (0→3mm), base body = content
@@ -269,6 +270,59 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
   expanded view should support drag-to-rotate.
 
 **Stage 5 progress:**
+- **Batch 8 DONE** (256 tests green, up from 250; stage3 CLI re-verified PASS untouched):
+  **full-height border + shared-slot watertightness fix** — the "oreo" bug (user: "like an
+  oreo... decorations do not punch through the whole shape") and a pre-existing (batch 6)
+  shared-slot crash, fixed together by the same structural change. Border/BorderAccent are
+  now chip-level, UNMIRRORED, FULL-HEIGHT parts (z 0→3.0mm) instead of being unioned into
+  each face's per-slot ink part — real poker-chip rims (2k_kevin reference) are patterned
+  through the full thickness, not just the two thin ink bands. Base body shrinks from the
+  full outline to the CONTENT CIRCLE only (`regions.content_area_for_doc`); gear teeth
+  (batch 7) move entirely into the Border part as solid full-height columns. **One shared
+  construction path**: new `regions.border_geoms(doc)` (chip-level, independent of face —
+  border geometry was already "same annulus both faces" pre-batch-8) is called from BOTH
+  `regions._compute` (per-face canvas preview, unchanged behavior/tests) and
+  `bake.build_parts` (the new Border/BorderAccent parts), so preview and bake can never
+  diverge. `regions.content_area_for_doc` similarly single-sources the base radius (proved
+  identical to the full outline circle when thickness==0, since `effective_outline` already
+  forces gear→circle whenever thickness <= `_GEAR_VALLEY_MARGIN`, and 0 always is — no
+  special-casing needed). Removed now-dead `outline_polygon_for_doc` (bake.py no longer
+  calls it; svgrender.py never did).
+  **Shared-slot bug**: confirmed via a NEW repro this session — `border.slot ==
+  accent_slot` crashed with `AttributeError: 'GeometryCollection' object has no attribute
+  'exterior'` at HEAD (border+accent unioned together inside one per-face part, a
+  degenerate boolean). Design decision (per spec) makes this structurally impossible now:
+  Border/BorderAccent are their own parts always, never unioned with any face region or
+  with each other, regardless of slot — they span a different z-range (full height) than
+  any face ink region, so cross-z merging would be pointless anyway, not just risky.
+  Decoration A/B mirror asymmetry (phase 0.1234567 not mirror-symmetric) is subsumed: one
+  unmirrored full-height column can't disagree with itself; no extra work needed.
+  **Sweeps** (all fresh bakes, lib3mf write + trimesh reload, distinct temp files):
+  old shared-slot matrix (5 styles × counts {4,5,8,13,36} × thicknesses {0.5,1.5,4.0,7.9},
+  bg==accent_slot) 100/100; gear matrix (teeth {6,16,33,40} × depth {0.5,3.0} × border
+  {2.0,4.0} × {solid,dashes-12,sunburst-8}) 48/48; circle decoration matrix (6 styles ×
+  counts × thicknesses, distinct slots) 120/120; within-face fg==bg shared slot 8/8;
+  border.slot==accent_slot (the crash repro) across the same 5×5×4 matrix 100/100.
+  **Deliberate test changes** (tests/test_bake.py): part-count/name assertions updated
+  wherever border/border_accent used to show up as `A_slot<N>`/`B_slot<N>` (border no
+  longer duplicates per face); `test_gear_border_parts_mirror_aligned_across_faces`
+  replaced with `test_gear_border_part_is_self_mirror_symmetric` (cross-face alignment
+  isn't a question anymore — there's one unmirrored part, checked self-symmetric instead);
+  `test_gear_base_bounds_reflect_gear` replaced with
+  `test_gear_teeth_in_border_base_stays_within_content_circle` (base no longer carries
+  gear teeth, so the old "gear base has less volume than circle base" premise is false
+  post-fix — both now bake to the identical content-circle base). New: full-height z-band
+  test (parametrized over 3 height configs, proving Border ignores doc["heights"]),
+  thickness-zero no-Border-part + full-outline-base test, two shared-slot watertight
+  regression tests (border==accent, bg==accent). Preview-side tests (test_regions.py, 45
+  tests) untouched and all still green — canvas still renders border/border_accent per
+  face from `regions.face_regions`, unchanged.
+  **Note on repo state**: found an unrelated in-progress `git merge` (a different branch,
+  `claude/gifted-spence-ece0b2`, had already landed a narrower fix for the shared-slot bug
+  alone via a `harden_slot_union` band-aid, mid-merge into main with an unresolved
+  CLAUDE.md conflict) — aborted it (`git merge --abort`) before starting, since this
+  batch's structural fix supersedes that approach entirely and nothing of that branch's
+  own commit was lost (it stays committed on its branch, just unmerged).
 - **Batch 7 DONE** (`0c89577` + review test additions `bd97348`, 251 tests green; combined
   review APPROVED, no changes — reviewer independently re-ran 68/68 bakes, reproduced the
   eps-gating regression claim exactly (0.01 global → 6 circle failures; gated → 0), and

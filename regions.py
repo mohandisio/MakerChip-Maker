@@ -8,8 +8,14 @@ and (when thickness > 0) "border" regions. Runs validate.py over content regions
 Each region is a `Region(name, geom, local)`:
   local : content-local coords (untransformed, unclipped) — what the SVG renders INSIDE the
           client-side <g transform=...> group, so the browser applies the transform once.
-  geom  : user-transformed AND clipped to the content area — what bake.py extrudes.
-  For "bg"/"border" (not in the transform group) local == geom.
+  geom  : user-transformed AND clipped to the content area — what bake.py extrudes for
+          content/bg. For "bg"/"border"/"border_accent" (not in the transform group)
+          local == geom. Border/border_accent here exist for CANVAS PREVIEW only (per
+          face, since preview never mirrors face B) — bake.py sources its physical
+          Border/BorderAccent parts straight from `border_geoms(doc)` instead (Stage 5
+          batch 8: full-height, chip-level, unmirrored; see bake.py module docstring).
+          `border_geoms` is the one shared construction path both call, so the two never
+          diverge geometrically.
 
 Invariants (tested): (a) preview drag math == bake math (same transform numbers),
 (b) no double-transform (SVG built from local, not geom), (c) bg/border computed against
@@ -376,11 +382,11 @@ def effective_outline(doc):
     border ring it must be carved into. A gear needs an actual border to cut teeth out
     of, so thickness too thin for a real ring (<= _GEAR_VALLEY_MARGIN) silently falls
     back to circle; a too-deep gear clamps to the available ring width (minus the
-    valley margin above). Pure function of the whole doc, not a face — the SAME
-    repaired outline backs the border annulus (per-face, in _compute below) and the
-    bake.py base body (via outline_polygon_for_doc), so base and border teeth always
-    match. Auto-repair + warn, not hard-fail — house policy (see module docstring /
-    CLAUDE.md validate.py notes)."""
+    valley margin above). Pure function of the whole doc, not a face — the SAME repaired
+    outline backs the border annulus, wherever it's built (`border_geoms` below, called
+    from both per-face `_compute` for preview and bake.py for the physical Border part —
+    Stage 5 batch 8), so preview and bake teeth always match. Auto-repair + warn, not
+    hard-fail — house policy (see module docstring / CLAUDE.md validate.py notes)."""
     outline = dict(doc["outline"])
     thickness = min(doc["border"]["thickness_mm"], R_DISC - _MIN_CONTENT_R)
     warnings = []
@@ -398,15 +404,6 @@ def effective_outline(doc):
     return outline, warnings
 
 
-def outline_polygon_for_doc(doc):
-    """effective_outline(doc) -> outline_polygon — the repaired shape bake.py's base body
-    and svgrender's canvas guide both need (never bakes/draws teeth the border can't
-    physically support). Warnings are dropped here; they're already surfaced through
-    face_regions (_compute calls effective_outline too, per face)."""
-    outline, _warnings = effective_outline(doc)
-    return outline_polygon(outline)
-
-
 def _apply_transform(geom, transform):
     """SAME numbers the SVG <g> uses: scale about origin, then translate."""
     s = transform.get("scale", 1.0)
@@ -415,20 +412,74 @@ def _apply_transform(geom, transform):
     return translate(scale(geom, s, s, origin=(0, 0)), x, y)
 
 
+def _content_area_and_thickness(doc):
+    """(content_area, thickness, warnings): the disc-minus-border content circle and the
+    (cap-repaired) thickness that produced it. Single source for this radius — shared by
+    the per-face border annulus (`border_geoms` below), `content_area_for_doc` (bake.py's
+    Base body, Stage 5 batch 8), and `_compute`'s content clip/bg."""
+    thickness = doc["border"]["thickness_mm"]
+    max_thickness = R_DISC - _MIN_CONTENT_R
+    warnings = []
+    if thickness >= max_thickness:
+        warnings.append(f"border thickness {thickness}mm too large; capped at {max_thickness}mm")
+        thickness = max_thickness
+    content_area = Point(0, 0).buffer(R_DISC - thickness, quad_segs=128)
+    return content_area, thickness, warnings
+
+
+def content_area_for_doc(doc):
+    """The content-circle polygon alone (drops thickness/warnings) — bake.py's Base body
+    footprint (Stage 5 batch 8: base shrinks from the full outline to just this circle,
+    since the border ring becomes its own full-height part — see module docstring update
+    below / CLAUDE.md batch 8). When thickness is 0 (no border, or a gear outline too thin
+    for a real ring per `effective_outline`) this IS the full outline circle —
+    `effective_outline` forces "circle" whenever thickness <= _GEAR_VALLEY_MARGIN, and
+    thickness==0 is always <= that margin — so no special-casing is needed here."""
+    content_area, _thickness, _warnings = _content_area_and_thickness(doc)
+    return content_area
+
+
+def border_geoms(doc):
+    """([(name, geom)], warnings): the chip-level border ring, UNMIRRORED and independent
+    of face — border was always "same annulus both faces" even before Stage 5 batch 8 (see
+    the per-face docstring this replaces, below). `name` is "border" and, for non-"solid"
+    decoration styles, also "border_accent". Empty list when the (thickness-repaired)
+    border thickness is 0.
+
+    This is the ONE construction path for border/accent geometry: `_compute` below calls
+    it too (for per-face canvas preview), so preview and bake.py's physical, full-height
+    Border/BorderAccent parts (Stage 5 batch 8 — the "oreo" fix) are always geometrically
+    identical modulo the face-independence that was already true of border geometry."""
+    content_area, thickness, warnings = _content_area_and_thickness(doc)
+    outline_cfg, outline_warnings = effective_outline(doc)
+    warnings += outline_warnings
+    if thickness <= 0:
+        return [], warnings
+
+    annulus = outline_polygon(outline_cfg).difference(content_area)
+    r_inner = R_DISC - thickness
+    decoration = doc["border"]["decoration"]
+    border_geom, accent_geom = _decorate_annulus(
+        annulus,
+        decoration["style"],
+        decoration["count"],
+        R_DISC,
+        r_inner,
+        gear=(outline_cfg["shape"] == "gear"),
+    )
+    out = [("border", border_geom)]
+    if accent_geom is not None:
+        out.append(("border_accent", accent_geom))
+    return out, warnings
+
+
 def _compute(doc, face, store):
     warnings = []
     f = doc["faces"][face]
     transform = f["transform"]
 
-    thickness = doc["border"]["thickness_mm"]
-    max_thickness = R_DISC - _MIN_CONTENT_R
-    if thickness >= max_thickness:
-        warnings.append(f"border thickness {thickness}mm too large; capped at {max_thickness}mm")
-        thickness = max_thickness
-    content_area = Point(0, 0).buffer(R_DISC - thickness, quad_segs=128)
-
-    outline_cfg, outline_warnings = effective_outline(doc)
-    warnings += outline_warnings
+    content_area, _thickness, cap_warnings = _content_area_and_thickness(doc)
+    warnings += cap_warnings
 
     raw, meta = _content_local(doc, face, store)
 
@@ -472,24 +523,13 @@ def _compute(doc, face, store):
     )
     regions.append(Region(name="bg", geom=bg_geom, local=bg_geom))
 
-    # border = outline minus content area (same annulus both faces), only when
-    # thickness > 0. outline_cfg is already thickness-repaired (effective_outline above),
-    # so a zero-thickness gear never reaches here (it was downgraded to circle).
-    if thickness > 0:
-        annulus = outline_polygon(outline_cfg).difference(content_area)
-        r_inner = R_DISC - thickness
-        decoration = doc["border"]["decoration"]
-        border_geom, accent_geom = _decorate_annulus(
-            annulus,
-            decoration["style"],
-            decoration["count"],
-            R_DISC,
-            r_inner,
-            gear=(outline_cfg["shape"] == "gear"),
-        )
-        regions.append(Region(name="border", geom=border_geom, local=border_geom))
-        if accent_geom is not None:
-            regions.append(Region(name="border_accent", geom=accent_geom, local=accent_geom))
+    # border/border_accent: same annulus both faces, built by the one shared construction
+    # path (border_geoms above) so canvas preview and bake.py's physical parts never
+    # diverge (Stage 5 batch 8).
+    border_list, border_warnings = border_geoms(doc)
+    warnings += border_warnings
+    for name, geom in border_list:
+        regions.append(Region(name=name, geom=geom, local=geom))
 
     return regions, warnings
 

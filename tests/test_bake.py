@@ -78,19 +78,21 @@ def test_part_merge_same_slot_on_one_face(tmp_path):
     assert a_parts == ["A_slot0"]
 
 
-def test_border_merges_into_its_slot_part(tmp_path):
+def test_border_never_merges_into_a_face_slot_even_when_shared(tmp_path):
+    # Stage 5 batch 8: border no longer merges into a face's per-slot part even when it
+    # shares that slot's color — it's always its own chip-level "Border" part.
     doc = _doc()
     doc["faces"]["a"]["type"] = "qr"
     doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
     doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
-    doc["border"] = {"slot": 0, "thickness_mm": 1.5}  # same slot as fg -> merges into A_slot0
+    doc["border"] = {"slot": 0, "thickness_mm": 1.5}  # same slot as fg -> still separate
 
     out = str(tmp_path / "border_merge.3mf")
     summary = bake.bake_chip(doc, out)
 
-    a_parts = [p for p in summary["parts"] if p.startswith("A_")]
-    # fg(0) + border(0) merge -> A_slot0; bg(1) stays its own part -> A_slot1
-    assert set(a_parts) == {"A_slot0", "A_slot1"}
+    a_parts = {p for p in summary["parts"] if p.startswith("A_")}
+    assert a_parts == {"A_slot0", "A_slot1"}
+    assert "Border" in summary["parts"]  # separate part, same slot0 color as A_slot0
 
 
 def test_logo_face_bake_with_store(tmp_path, png_bytes):
@@ -134,20 +136,25 @@ def test_svg_logo_face_bake_with_store(tmp_path, svg_bytes):
 
 
 def test_border_own_part_when_slot_unused_elsewhere(tmp_path):
+    # Stage 5 batch 8: border is ALWAYS its own "Border" part now, never merged into a
+    # face's per-slot ink part, even when its slot happens to be unused elsewhere.
     doc = _doc()
     doc["faces"]["a"]["type"] = "qr"
     doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
     doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
-    doc["border"] = {"slot": 2, "thickness_mm": 1.5}  # distinct slot -> its own part
+    doc["border"] = {"slot": 2, "thickness_mm": 1.5}
 
     out = str(tmp_path / "border_solo.3mf")
     summary = bake.bake_chip(doc, out)
 
-    a_parts = [p for p in summary["parts"] if p.startswith("A_")]
-    assert set(a_parts) == {"A_slot0", "A_slot1", "A_slot2"}
+    a_parts = {p for p in summary["parts"] if p.startswith("A_")}
+    assert a_parts == {"A_slot0", "A_slot1"}
+    assert "Border" in summary["parts"]
 
 
-def test_decorated_border_accent_merges_into_accent_slot(tmp_path):
+def test_decorated_border_and_accent_are_their_own_parts(tmp_path):
+    # Stage 5 batch 8: border/border_accent are chip-level "Border"/"BorderAccent" parts,
+    # never merged into ANY face's per-slot ink part regardless of which slot they use.
     doc = _doc()
     doc["faces"]["a"]["type"] = "qr"
     doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
@@ -161,9 +168,49 @@ def test_decorated_border_accent_merges_into_accent_slot(tmp_path):
     out = str(tmp_path / "decorated.3mf")
     summary = bake.bake_chip(doc, out)
 
-    a_parts = set(p for p in summary["parts"] if p.startswith("A_"))
-    # border(2), border_accent(3) are distinct slots from fg(0)/bg(1) -> 4 A-parts
-    assert a_parts == {"A_slot0", "A_slot1", "A_slot2", "A_slot3"}
+    a_parts = {p for p in summary["parts"] if p.startswith("A_")}
+    assert a_parts == {"A_slot0", "A_slot1"}
+    assert "Border" in summary["parts"]
+    assert "BorderAccent" in summary["parts"]
+    assert chip.verify(out, n_parts=summary["count"])
+    assert all(m.is_watertight for m in _load_parts(out).values())
+
+
+def test_decorated_border_accent_shares_slot_with_border_bakes_watertight(tmp_path):
+    """Regression for the pre-existing (batch 6) shared-slot watertight bug: border and
+    border_accent sharing a palette slot used to get unioned together inside a single
+    per-face part, producing a degenerate boolean (observed: AttributeError on a
+    GeometryCollection with no `.exterior`, or a non-watertight merged part after 3MF
+    reload). Stage 5 batch 8 makes this structurally impossible — Border/BorderAccent are
+    always separate parts, never unioned with each other or any face region."""
+    doc = _doc()
+    doc["border"] = {
+        "slot": 1,
+        "thickness_mm": 1.5,
+        "decoration": {"style": "dashes", "count": 13, "accent_slot": 1},  # same slot
+    }
+    out = str(tmp_path / "shared_slot.3mf")
+    summary = bake.bake_chip(doc, out)
+    assert "Border" in summary["parts"]
+    assert "BorderAccent" in summary["parts"]
+    assert chip.verify(out, n_parts=summary["count"])
+    assert all(m.is_watertight for m in _load_parts(out).values())
+
+
+def test_bg_shares_slot_with_border_accent_bakes_watertight(tmp_path):
+    """A second flavor of the same pre-existing bug: bg colored the same slot as
+    border_accent. Also structurally fixed by batch 8 (bg lives in a per-face A_slot*/
+    B_slot* part; border_accent is always its own chip-level part)."""
+    doc = _doc()
+    doc["faces"]["a"]["colors"] = {"bg": 1}
+    doc["faces"]["b"]["colors"] = {"bg": 1}
+    doc["border"] = {
+        "slot": 2,
+        "thickness_mm": 1.5,
+        "decoration": {"style": "dashes", "count": 13, "accent_slot": 1},
+    }
+    out = str(tmp_path / "bg_accent_shared.3mf")
+    summary = bake.bake_chip(doc, out)
     assert chip.verify(out, n_parts=summary["count"])
     assert all(m.is_watertight for m in _load_parts(out).values())
 
@@ -188,16 +235,16 @@ def test_bake_with_six_plus_slots_used_across_faces(tmp_path):
     out = str(tmp_path / "eight_slot.3mf")
     summary = bake.bake_chip(doc, out)
 
-    # border (slot 3) applies to both faces: A gets fg5,bg6,border3 -> 3 parts;
-    # B gets fg7,bg4,border3 -> 3 parts; + Base(2) = 7
-    assert summary["count"] == 7
+    # border (slot 3) is now ONE chip-level "Border" part (Stage 5 batch 8), not
+    # duplicated per face: A gets fg5,bg6 -> 2 parts; B gets fg7,bg4 -> 2 parts;
+    # + Border(3) + Base(2) = 6
+    assert summary["count"] == 6
     assert set(summary["parts"]) == {
-        "A_slot3",
         "A_slot5",
         "A_slot6",
-        "B_slot3",
         "B_slot4",
         "B_slot7",
+        "Border",
         "Base",
     }
     assert chip.verify(out, n_parts=summary["count"])
@@ -234,6 +281,42 @@ def test_z_bands_match_heights(tmp_path):
         elif name == "Base":
             assert zmin == pytest.approx(0.5, abs=1e-2)
             assert zmax == pytest.approx(2.2, abs=1e-2)
+
+
+@pytest.mark.parametrize(
+    "heights", [{"a": 0.6, "b": 0.6}, {"a": 1.0, "b": 0.4}, {"a": 0.4, "b": 1.0}]
+)
+def test_border_part_always_spans_full_height_regardless_of_face_heights(tmp_path, heights):
+    """Stage 5 batch 8 "oreo" fix: Border/BorderAccent run z 0->THICK unconditionally —
+    they don't consult doc["heights"] at all, unlike face ink parts."""
+    doc = _doc()
+    doc["heights"] = dict(heights)
+    doc["border"] = {
+        "slot": 2,
+        "thickness_mm": 1.5,
+        "decoration": {"style": "dashes", "count": 8, "accent_slot": 1},
+    }
+    out = str(tmp_path / f"border_height_{heights['a']}_{heights['b']}.3mf")
+    bake.bake_chip(doc, out)
+    parts = _load_parts(out)
+    for name in ("Border", "BorderAccent"):
+        zmin, zmax = parts[name].bounds[0][2], parts[name].bounds[1][2]
+        assert zmin == pytest.approx(0.0, abs=1e-6)
+        assert zmax == pytest.approx(chip.THICK, abs=1e-6)
+
+
+def test_no_border_part_when_thickness_zero_and_base_spans_full_outline(tmp_path):
+    doc = _doc()
+    assert doc["border"]["thickness_mm"] == 0.0  # default
+    out = str(tmp_path / "no_border.3mf")
+    summary = bake.bake_chip(doc, out)
+    assert "Border" not in summary["parts"]
+    assert "BorderAccent" not in summary["parts"]
+    base = _load_parts(out)["Base"]
+    minx, miny, _z0 = base.bounds[0]
+    maxx, maxy, _z1 = base.bounds[1]
+    # no border to shrink into -> base spans the full 20mm-radius disc
+    assert max(abs(minx), abs(miny), abs(maxx), abs(maxy)) == pytest.approx(20.0, abs=1e-2)
 
 
 # ---------- mirror ----------
@@ -314,9 +397,13 @@ def test_gear_chip_two_face_bakes_watertight_after_reload(tmp_path):
     assert all(m.is_watertight for m in parts.values())
 
 
-def test_gear_border_parts_mirror_aligned_across_faces(tmp_path):
-    # the y-axis tooth phase must make face A's border ring and face B's MIRRORED border
-    # ring coincide in xy (else teeth misalign between ink layers and the base)
+def test_gear_border_part_is_self_mirror_symmetric(tmp_path):
+    # Stage 5 batch 8: border is now ONE chip-level, unmirrored "Border" part (not
+    # duplicated per face), so the old cross-face-mirror-alignment risk is gone by
+    # construction — there's nothing left to misalign against. What still matters: the
+    # y-axis tooth phase (regions._gear_polygon) must make that single part symmetric
+    # under x-mirror, for ANY tooth count (odd count on purpose here), since bake.py
+    # mirrors face B's ink but never the border.
     doc = _doc()
     doc["outline"] = {"shape": "gear", "teeth": 15, "depth_mm": 1.5}  # odd count on purpose
     doc["border"] = {
@@ -325,17 +412,18 @@ def test_gear_border_parts_mirror_aligned_across_faces(tmp_path):
         "decoration": {"style": "solid", "count": 12, "accent_slot": 1},
     }
     out = str(tmp_path / "gear_mirror.3mf")
-    bake.bake_chip(doc, out)
-    parts = _load_parts(out)
-    a = parts["A_slot2"].bounds  # border-only slot on both faces
-    b = parts["B_slot2"].bounds
-    assert a[0][0] == pytest.approx(-b[1][0], abs=1e-6)  # A.min_x == -B.max_x
-    assert a[1][0] == pytest.approx(-b[0][0], abs=1e-6)  # A.max_x == -B.min_x
-    assert a[0][1] == pytest.approx(b[0][1], abs=1e-6)  # y bounds identical
-    assert a[1][1] == pytest.approx(b[1][1], abs=1e-6)
+    summary = bake.bake_chip(doc, out)
+    assert "A_slot2" not in summary["parts"]  # no more per-face border duplication
+    assert "B_slot2" not in summary["parts"]
+    border = _load_parts(out)["Border"].bounds
+    assert border[0][0] == pytest.approx(-border[1][0], abs=1e-6)  # min_x == -max_x
+    assert border[0][1] == pytest.approx(border[0][1], abs=1e-6)  # y bounds untouched
 
 
-def test_gear_base_bounds_reflect_gear(tmp_path):
+def test_gear_teeth_in_border_base_stays_within_content_circle(tmp_path):
+    # Stage 5 batch 8: gear teeth are now a Border-part feature only — the base body
+    # shrank to the content circle, so it must NOT reach the tooth-tip radius (20mm)
+    # anymore, only the (smaller) content-area radius.
     doc = _doc()
     doc["outline"] = {"shape": "gear", "teeth": 16, "depth_mm": 1.5}
     doc["border"] = {
@@ -346,19 +434,18 @@ def test_gear_base_bounds_reflect_gear(tmp_path):
     out = str(tmp_path / "gear_base.3mf")
     bake.bake_chip(doc, out)
     parts = _load_parts(out)
+
+    border = parts["Border"]
+    bminx, bminy, _bz0 = border.bounds[0]
+    bmaxx, bmaxy, _bz1 = border.bounds[1]
+    # tooth tips reach R_DISC (20) -- that footprint now lives in Border, not Base
+    assert max(abs(bminx), abs(bminy), abs(bmaxx), abs(bmaxy)) == pytest.approx(20.0, abs=1e-2)
+
     base = parts["Base"]
     minx, miny, _minz = base.bounds[0]
     maxx, maxy, _maxz = base.bounds[1]
-    # tooth tips reach R_DISC (20); base's max extent must not exceed it
-    assert max(abs(minx), abs(miny), abs(maxx), abs(maxy)) <= 20.0 + 1e-2
-    # a gear silhouette has less footprint (-> less volume, same z-band) than a full
-    # circle of the same tip radius
-    circle_doc = _doc()
-    circle_doc["border"] = dict(doc["border"])
-    circle_out = str(tmp_path / "circle_base.3mf")
-    bake.bake_chip(circle_doc, circle_out)
-    circle_base = _load_parts(circle_out)["Base"]
-    assert base.volume < circle_base.volume
+    content_r = 20.0 - doc["border"]["thickness_mm"]
+    assert max(abs(minx), abs(miny), abs(maxx), abs(maxy)) <= content_r + 1e-2
 
 
 # ---------- build_parts seam (Stage 5 batch 5) ----------

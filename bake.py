@@ -12,10 +12,34 @@ underside of the disc once flipped — its geoms are mirrored (`affinity.scale(x
 about x=0) at bake time ONLY, never in preview, so text/QR on B read correctly on the
 printed chip.
 
-Part merge: all ink-layer regions on a face that share a palette slot are unioned into ONE
-mesh part before extrusion (border included) — part count = (slots used on A) +
-(slots used on B) + 1 (Base). Parts are named `A_slot<N>` / `B_slot<N>` / `Base`, emitted in
-deterministic order: face A slots ascending, then face B slots ascending, then Base.
+Border/BorderAccent are FULL-HEIGHT, chip-level parts (z 0->3.0), Stage 5 batch 8 — the
+"oreo" fix: pre-batch-8, border/decoration only existed in the two thin ink bands, so the
+rim showed base color sandwiched between two decorated rings from the side. Real poker-chip
+rims are patterned through the full thickness, so the border ring now runs top to bottom as
+its own part(s), UNMIRRORED (there's only one border, not one per face — mirroring is
+meaningless for it), built from `regions.border_geoms(doc)` — the same construction path
+`regions.face_regions` uses for the canvas preview annulus, so preview and bake never
+diverge. The middle base body shrinks accordingly: it's the CONTENT CIRCLE only
+(`regions.content_area_for_doc`), not the full outline — the border ring now owns the rest
+of the disc's footprint at every z, not just the middle band.
+
+This also structurally kills a pre-existing bug (confirmed batch 6): a decorated border/
+accent sharing a palette slot with a face's bg (or with each other) used to get unioned
+into that face's per-slot ink part, and the decoration hardening's simplified/snapped
+annulus boundary didn't exactly match bg's raw content-area boundary (or, in the
+border==accent case, the annulus/accent split's own internal boundary) — producing sliver
+gaps or outright degenerate booleans (`GeometryCollection` with no `.exterior`) once
+unioned. Border/BorderAccent are now their OWN parts always, never unioned with any face
+region or with each other, regardless of slot — they span different z (full height) than
+any face ink region, so merging same-slot parts across z-bands would produce a pointless
+L-shaped part anyway.
+
+Part merge: all ink-layer regions (content + bg only) on a face that share a palette slot
+are unioned into ONE mesh part before extrusion — part count = (slots used on A) + (slots
+used on B) + (1 if border thickness > 0) + (1 more if decorated with a non-"solid" style)
++ 1 (Base). Parts are named `A_slot<N>` / `B_slot<N>` / `Border` / `BorderAccent` / `Base`,
+emitted in deterministic order: face A slots ascending, face B slots ascending, Border,
+BorderAccent, Base.
 """
 
 from shapely.affinity import scale as shapely_scale
@@ -26,24 +50,21 @@ import regions
 
 
 def _face_slot_geoms(doc, face, store):
-    """{slot: unioned_geom} for all ink-layer regions on `face` (content + bg + border)."""
+    """{slot: unioned_geom} for a face's ink-layer regions: content + bg ONLY. Border/
+    border_accent are chip-level now (Stage 5 batch 8) and never enter this per-face,
+    per-slot merge — see module docstring."""
     f = doc["faces"][face]
     colors = f["colors"]
-    border_slot = doc["border"]["slot"]
-    accent_slot = doc["border"]["decoration"]["accent_slot"]  # border_accent's own slot
 
     regs, _warnings = regions.face_regions(doc, face, store)
 
     by_slot = {}
     for r in regs:
+        if r.name in ("border", "border_accent"):
+            continue
         if r.geom is None or r.geom.is_empty:
             continue
-        if r.name == "border":
-            slot = border_slot
-        elif r.name == "border_accent":
-            slot = accent_slot
-        else:
-            slot = colors.get(r.name, 0)
+        slot = colors.get(r.name, 0)
         by_slot[slot] = r.geom if slot not in by_slot else by_slot[slot].union(r.geom)
     return by_slot
 
@@ -66,6 +87,7 @@ def build_parts(doc, store=None):
     z_a = (thick - h_a, thick)
     z_b = (0.0, h_b)
     z_base = (h_b, thick - h_a)
+    z_full = (0.0, thick)  # Border/BorderAccent: full-height columns (Stage 5 batch 8)
 
     palette = doc["palette"]
 
@@ -85,12 +107,33 @@ def build_parts(doc, store=None):
                 raise chip.GeometryError(f"{name} region not watertight")
             parts.append((name, document.hex_to_rgb(palette[slot]), mesh))
 
-    # base body follows doc["outline"] (Stage 5 batch 7: gear-edge silhouette) — circle
-    # by default, which is byte-identical to chip.disc() (same Point.buffer call/params).
-    # Face-B mirror above stays untouched: the gear phase (see regions._gear_polygon
-    # docstring) guarantees the outline is itself x-mirror-symmetric, so an unmirrored
-    # base outline still lines up with mirrored face-B ink.
-    base_mesh = chip.region(regions.outline_polygon_for_doc(doc), *z_base)
+    # Border/BorderAccent: chip-level, full-height, UNMIRRORED (Stage 5 batch 8 — see
+    # module docstring). Sourced from the SAME construction path (regions.border_geoms)
+    # the per-face preview annulus uses, so preview and bake never diverge. Never merged
+    # with any face part or with each other, even on a shared slot (also module docstring
+    # — this is what makes the pre-existing bg/border_accent shared-slot bug structurally
+    # impossible now, not just harder to hit).
+    border_list, _warnings = regions.border_geoms(doc)
+    border_slot = doc["border"]["slot"]
+    accent_slot = doc["border"]["decoration"]["accent_slot"]
+    part_slot = {"border": ("Border", border_slot), "border_accent": ("BorderAccent", accent_slot)}
+    for name, geom in border_list:
+        if geom is None or geom.is_empty:
+            continue
+        part_name, slot = part_slot[name]
+        mesh = chip.region(geom, *z_full)
+        if mesh is None:
+            continue
+        if not mesh.is_watertight:
+            raise chip.GeometryError(f"{part_name} region not watertight")
+        parts.append((part_name, document.hex_to_rgb(palette[slot]), mesh))
+
+    # base body = the CONTENT CIRCLE only (Stage 5 batch 8): the border ring (including
+    # any gear teeth) is now its own full-height part, so the middle band no longer needs
+    # to span the full outline — just the area content/bg were already clipped to.
+    # thickness==0 makes this identical to the full outline circle (see
+    # regions.content_area_for_doc docstring), so the no-border case is unaffected.
+    base_mesh = chip.region(regions.content_area_for_doc(doc), *z_base)
     base_name = "Base"
     if not base_mesh.is_watertight:
         raise chip.GeometryError(f"{base_name} region not watertight")
