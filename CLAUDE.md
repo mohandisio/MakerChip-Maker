@@ -272,7 +272,11 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
   expanded view should support drag-to-rotate.
 
 **Stage 5 progress:**
-- **Batch 10 DONE** (`6f3ae10`, 258 tests green unchanged -- no Python files touched,
+- **Batch 10 DONE** (`6f3ae10` + review follow-up `040a08e`; combined review APPROVED —
+  reviewer read the rewritten thumb3d.js fully, live-verified all three fixes incl. the
+  deep-link ?tab=b face-B start, and found one cosmetic cursor leak: bindOrbit's inline
+  grab cursor survived overlay close, overriding the thumbnail's pointer cursor — fixed
+  + live-verified in 040a08e. 258 tests green unchanged — no Python files touched,
   JS/CSS/template only; live-verified all three fixes on port 5055): the 3D-thumbnail
   feedback batch, all real logic in `static/thumb3d.js`.
   (1) **Face-aware view**: `state.group` split into `faceGroup` (static per-face flip) >
