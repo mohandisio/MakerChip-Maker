@@ -89,3 +89,26 @@ def test_svg_regions_over_max_paths_raises():
     svg = f'<svg xmlns="http://www.w3.org/2000/svg">{rects}</svg>'.encode()
     with pytest.raises(inputs.InputError, match="200"):
         inputs.svg_regions(svg, max_paths=200)
+
+
+# --- image_regions transparency (Stage 5 batch 9) --------------------------------------
+#
+# Bug: image_regions did a bare .convert("RGB"), which silently flattens transparent
+# pixels to black (PIL just drops the alpha byte, it doesn't composite) -- a transparent
+# logo background grew a printed black square. n_colors=3 here so the quantizer has room
+# to keep the (mostly-transparent) black cluster separate from the two real colors --
+# with 3 maximally-distant RGB clusters and only 3 target colors, median-cut lands on
+# them 1:1, so the test doesn't depend on exactly how ties get broken.
+
+
+def test_image_regions_rgba_transparency_excluded(rgba_png_bytes):
+    pairs, suggestions = inputs.image_regions(rgba_png_bytes(), n_colors=3)
+    assert len(pairs) == 2  # transparent background produced no region at all
+    assert all(rgb != (0, 0, 0) for rgb in suggestions.values())
+
+
+def test_image_regions_rgb_no_alpha_path_unaffected(png_bytes):
+    # regression: plain RGB (no alpha channel) upload must be unaffected by the fix
+    pairs, suggestions = inputs.image_regions(png_bytes(), n_colors=2)
+    assert len(pairs) == 2
+    assert set(suggestions.keys()) == {n for n, _ in pairs}

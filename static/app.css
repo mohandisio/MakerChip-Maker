@@ -22,6 +22,50 @@
 
 #sidebar {
   min-width: 0;
+  /* Stage 5 batch 9 #3: compact the sidebar specifically -- Pico sizes its buttons/
+     inputs/fieldset+article spacing off these custom properties (calc(var(...)) in
+     pico.min.css), so overriding them here is the idiomatic Pico way to shrink density
+     without hand-patching every element's padding individually. Canvas/main untouched
+     (these vars are scoped to #sidebar's subtree only). Target: General tab fits a 14"
+     MBP viewport (~982px logical height) without scrolling. */
+  font-size: 0.82rem;
+  --pico-spacing: 0.5rem;
+  --pico-block-spacing-vertical: 0.4rem;
+  --pico-block-spacing-horizontal: 0.7rem;
+  --pico-form-element-spacing-vertical: 0.25rem;
+  --pico-form-element-spacing-horizontal: 0.5rem;
+  --pico-typography-spacing-vertical: 0.3rem;
+}
+/* Lay each fieldset's fields out in a wrapping row instead of one-per-line -- most
+   General-tab fields (border thickness/color/decoration, outline shape/teeth/depth,
+   height distribution) are short enough to sit two-three per row, which is most of the
+   remaining height win beyond the spacing-var shrink above. Border/Outline/Base-color
+   wrap their fields in an inner <form> (for hx-post scoping); height_inputs.html's
+   fieldset doesn't -- both shapes are covered. Default: every direct fieldset child
+   spans the full row (safe for the palette editor / gallery table / save-result slot);
+   only <label> elements opt into sharing a row. */
+#sidebar fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.35rem 0.6rem;
+}
+#sidebar fieldset > * {
+  flex: 1 1 100%;
+}
+#sidebar fieldset > form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.35rem 0.6rem;
+}
+#sidebar fieldset > label,
+#sidebar fieldset > form > label {
+  flex: 1 1 80px;
+  margin-bottom: 0;
+}
+#sidebar fieldset > legend {
+  margin-bottom: 0.1rem;
 }
 
 main {
@@ -184,6 +228,59 @@ mark.warnings span {
 .thumb3d-stage canvas {
   display: block;
   border-radius: var(--pico-border-radius);
+}
+
+/* gallery table (Stage 5 batch 9 #4): fixed layout + truncated name keeps rows inside the
+   sidebar width -- Load/Delete are icon-narrow columns, table-layout:fixed lets the browser
+   size them off the header cell's empty (nowrap) content instead of the widest row. */
+.gallery-table {
+  table-layout: fixed;
+  width: 100%;
+  max-width: 100%;
+}
+.gallery-table th:nth-child(2),
+.gallery-table th:nth-child(3),
+.gallery-table td:nth-child(2),
+.gallery-table td:nth-child(3) {
+  width: 3.5rem;
+  white-space: nowrap;
+  text-align: center;
+}
+.gallery-table td.gallery-name {
+  max-width: 0; /* with table-layout:fixed, forces the ellipsis to actually clip */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gallery-table a[role="button"],
+.gallery-table button {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+/* loading indicators (Stage 5 batch 9, #7): indeterminate only -- server can't stream
+   real progress, so this is just "something is happening", never a percentage. htmx
+   toggles .htmx-request directly on these elements (they're the hx-indicator target
+   itself), so a plain opacity rule is all the JS-free wiring needs. */
+.spinner {
+  font-size: 0.75rem;
+  color: var(--pico-muted-color);
+  opacity: 0;
+  transition: opacity 150ms ease-in;
+  pointer-events: none;
+}
+.spinner.htmx-request {
+  opacity: 1;
+}
+#sidebar-spinner {
+  margin: -0.25rem 0 0.5rem;
+  text-align: right;
+}
+#canvas-spinner {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2; /* #thumb3d anchors bottom-right, no collision */
 }
 
 /* logo upload thumbnail (tab_side logo mode) */

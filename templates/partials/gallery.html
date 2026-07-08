@@ -7,19 +7,18 @@
   {% if gallery %}
   <table class="gallery-table">
     <thead>
-      <tr><th>Name</th><th>Updated</th><th></th><th></th></tr>
+      <tr><th>Name</th><th></th><th></th></tr>
     </thead>
     <tbody>
       {% for gid, name, updated in gallery %}
       <tr>
-        <td>{{ name }}</td>
-        <td>{{ updated[:10] }}</td>
-        <td><a href="/?chip={{ gid }}" role="button" class="secondary">Load</a></td>
+        <td class="gallery-name" title="{{ name }} — updated {{ updated[:10] }}">{{ name }}</td>
+        <td><a href="/?chip={{ gid }}" role="button" class="secondary outline">Load</a></td>
         <td>
-          <button type="button" class="secondary delete-chip"
+          <button type="button" class="secondary outline delete-chip"
                   hx-post="/chip/{{ gid }}/delete"
                   hx-target="#gallery-list" hx-swap="outerHTML"
-                  hx-confirm="Delete {{ name }}?">Delete</button>
+                  hx-confirm="Delete {{ name }}?">&times;</button>
         </td>
       </tr>
       {% endfor %}

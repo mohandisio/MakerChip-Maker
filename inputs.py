@@ -144,7 +144,16 @@ def image_regions(data, n_colors=4):
     from skimage import measure
 
     src = io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data
-    img = Image.open(src).convert("RGB")
+    img = Image.open(src)
+    # RGBA/LA/palette-with-transparency: a bare .convert("RGB") silently drops the alpha
+    # byte rather than compositing, so a transparent background flattens to whatever RGB
+    # happened to sit under it (often black) and prints as a giant background square.
+    # Fix: pixels with alpha < 128 belong to NO region -- the face's implicit bg shows
+    # through, same as the area outside the logo's bounding box. Binary cut (>=128 counts
+    # opaque); no alpha channel -> transparent stays None -> byte-identical old behavior.
+    has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
+    transparent = np.array(img.convert("RGBA"))[:, :, 3] < 128 if has_alpha else None
+    img = img.convert("RGB")
     q = img.quantize(colors=n_colors)
     pal = q.getpalette()
     arr = np.array(q)
@@ -153,6 +162,10 @@ def image_regions(data, n_colors=4):
     raw = []
     for k in np.unique(arr):
         mask = arr == k
+        if transparent is not None:
+            mask = mask & ~transparent
+        if not mask.any():
+            continue
         padded = np.pad(mask.astype(float), 1)
         rings = []
         for c in measure.find_contours(padded, 0.5):

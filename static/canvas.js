@@ -131,4 +131,26 @@
     const faceField = document.getElementById("palette-face");
     if (faceField) faceField.value = svg.dataset.face;
   });
+
+  // Sync the two tab-button groups (sidebar General/Side A/Side B, canvas-top Side A/B
+  // toggle) after every GET /chip/<id>/tab/<name> swap. Both groups live OUTSIDE the
+  // swapped #sidebar-content (they're siblings in index.html), so a plain htmx swap never
+  // touches their `.active` class on its own — it went stale/wrong on every tab switch
+  // (Stage 5 batch 9, #2/#6). Keyed off the request path (not the clicked element) so it
+  // fires correctly whichever button group the click came from, and is a no-op for
+  // unrelated swaps (content/palette/border posts don't match `/tab/...`).
+  document.addEventListener("htmx:afterSwap", function (evt) {
+    const cfg = evt.detail && evt.detail.requestConfig;
+    const m = cfg && cfg.path && cfg.path.match(/\/tab\/(general|a|b)$/);
+    if (!m) return;
+    const tab = m[1];
+    document.querySelectorAll(".tabs [data-tab]").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.tab === tab);
+    });
+    if (tab === "a" || tab === "b") {
+      document.querySelectorAll(".side-toggle [data-tab]").forEach(function (b) {
+        b.classList.toggle("active", b.dataset.tab === tab);
+      });
+    }
+  });
 })();

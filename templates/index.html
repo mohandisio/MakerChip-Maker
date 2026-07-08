@@ -13,12 +13,19 @@
     <input type="hidden" id="palette-face" name="face" value="{{ ctx.face }}" />
     <div class="segmented tabs">
       <button hx-get="/chip/{{ chip_id }}/tab/general" hx-target="#sidebar-content"
+              hx-indicator="#sidebar-spinner, #canvas-spinner" data-tab="general"
               class="{{ 'active' if active_tab == 'general' }}">General</button>
       <button hx-get="/chip/{{ chip_id }}/tab/a" hx-target="#sidebar-content"
+              hx-indicator="#sidebar-spinner, #canvas-spinner" data-tab="a"
               class="{{ 'active' if active_tab == 'a' }}">Side A</button>
       <button hx-get="/chip/{{ chip_id }}/tab/b" hx-target="#sidebar-content"
+              hx-indicator="#sidebar-spinner, #canvas-spinner" data-tab="b"
               class="{{ 'active' if active_tab == 'b' }}">Side B</button>
     </div>
+    {# Sits outside #sidebar-content (innerHTML-swapped, div itself persists) so it never
+       gets destroyed/recreated by a tab swap -- one instance, always in the DOM, htmx just
+       toggles .htmx-request on it per in-flight request (see app.css for the opacity rule). #}
+    <div id="sidebar-spinner" class="spinner" aria-hidden="true">rendering…</div>
     <div id="sidebar-content">
       {% if active_tab in ("a", "b") %}
       {% set f = active_tab %}
@@ -32,8 +39,10 @@
   <main>
     <div class="segmented side-toggle">
       <button hx-get="/chip/{{ chip_id }}/tab/a" hx-target="#sidebar-content"
+              hx-indicator="#sidebar-spinner, #canvas-spinner" data-tab="a"
               class="{{ 'active' if ctx.face == 'a' }}">Side A</button>
       <button hx-get="/chip/{{ chip_id }}/tab/b" hx-target="#sidebar-content"
+              hx-indicator="#sidebar-spinner, #canvas-spinner" data-tab="b"
               class="{{ 'active' if ctx.face == 'b' }}">Side B</button>
     </div>
     {% include "partials/canvas.html" %}

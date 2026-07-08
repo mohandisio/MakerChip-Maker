@@ -9,19 +9,23 @@
   <div class="segmented type-selector">
     {% for t, label in [("none", "None"), ("qr", "QR Code"), ("text", "Text"), ("logo", "Logo")] %}
     <button hx-post="/chip/{{ chip_id }}/face/{{ f }}/type" hx-vals='{"type": "{{ t }}"}'
-            hx-target="#sidebar-content" class="{{ 'active' if face.type == t }}">{{ label }}</button>
+            hx-target="#sidebar-content" hx-indicator="#sidebar-spinner, #canvas-spinner"
+            class="{{ 'active' if face.type == t }}">{{ label }}</button>
     {% endfor %}
   </div>
 
   {% if face.type == "qr" %}
   <fieldset>
     <label>URL / string
+      {# 600ms: typing pause -- was regenerating (QR + full geometry) per keystroke. #}
       <input type="text" name="url" value="{{ face.content.url or '' }}"
              hx-post="/chip/{{ chip_id }}/face/{{ f }}/content"
-             hx-target="#sidebar-content" hx-trigger="keyup changed delay:400ms" />
+             hx-target="#sidebar-content" hx-trigger="keyup changed delay:600ms"
+             hx-indicator="#sidebar-spinner, #canvas-spinner" />
     </label>
     <button hx-post="/chip/{{ chip_id }}/face/{{ f }}/content"
-            hx-include="closest fieldset" hx-target="#sidebar-content">Apply</button>
+            hx-include="closest fieldset" hx-target="#sidebar-content"
+            hx-indicator="#sidebar-spinner, #canvas-spinner">Apply</button>
   </fieldset>
   {% include "partials/region_list.html" %}
 
@@ -42,13 +46,14 @@
              value="{{ face.content.size or 10 }}" />
     </label>
     <button hx-post="/chip/{{ chip_id }}/face/{{ f }}/content"
-            hx-include="closest fieldset" hx-target="#sidebar-content">Apply</button>
+            hx-include="closest fieldset" hx-target="#sidebar-content"
+            hx-indicator="#sidebar-spinner, #canvas-spinner">Apply</button>
   </fieldset>
   {% include "partials/region_list.html" %}
 
   {% elif face.type == "logo" %}
   <form hx-post="/chip/{{ chip_id }}/face/{{ f }}/content" hx-target="#sidebar-content"
-        hx-encoding="multipart/form-data">
+        hx-encoding="multipart/form-data" hx-indicator="#sidebar-spinner, #canvas-spinner">
     <fieldset>
       <label>Upload PNG or SVG
         <input type="file" name="file" accept="image/png,image/svg+xml" />

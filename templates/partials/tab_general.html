@@ -23,12 +23,14 @@
         <span>{{ loop.index0 }}</span>
         <input type="color" value="{{ hex }}" name="slot_{{ loop.index0 }}"
                hx-post="/chip/{{ chip_id }}/palette" hx-trigger="change"
-               hx-include="#palette-face" hx-target="#sidebar-content" />
+               hx-include="#palette-face" hx-target="#sidebar-content"
+               hx-indicator="#sidebar-spinner, #canvas-spinner" />
         {% if doc.palette|length > PALETTE_MIN %}
         <button type="button" class="remove-slot"
                 hx-post="/chip/{{ chip_id }}/palette"
                 hx-vals='{"action": "remove", "index": "{{ loop.index0 }}"}'
                 hx-include="#palette-face" hx-target="#sidebar-content"
+                hx-indicator="#sidebar-spinner, #canvas-spinner"
                 title="Remove slot {{ loop.index0 }}">&times;</button>
         {% endif %}
       </label>
@@ -37,7 +39,8 @@
       <button type="button" class="add-slot"
               hx-post="/chip/{{ chip_id }}/palette"
               hx-vals='{"action": "add"}'
-              hx-include="#palette-face" hx-target="#sidebar-content">+ Add color</button>
+              hx-include="#palette-face" hx-target="#sidebar-content"
+              hx-indicator="#sidebar-spinner, #canvas-spinner">+ Add color</button>
       {% endif %}
     </div>
   </fieldset>
@@ -45,7 +48,8 @@
   <fieldset>
     <legend>Border</legend>
     <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
-          hx-target="#sidebar-content" hx-include="#palette-face">
+          hx-target="#sidebar-content" hx-include="#palette-face"
+          hx-indicator="#sidebar-spinner, #canvas-spinner">
       <label>Thickness mm
         <input type="number" name="border_thickness" step="0.5" min="0" max="8"
                value="{{ doc.border.thickness_mm }}" />
@@ -90,7 +94,8 @@
   <fieldset>
     <legend>Outline</legend>
     <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
-          hx-target="#sidebar-content" hx-include="#palette-face">
+          hx-target="#sidebar-content" hx-include="#palette-face"
+          hx-indicator="#sidebar-spinner, #canvas-spinner">
       <label>Shape
         <select name="outline_shape">
           {% for shape in OUTLINE_SHAPES %}

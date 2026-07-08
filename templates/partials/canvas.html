@@ -2,6 +2,11 @@
    OOB-swap the canvas after a mutation. viewBox in mm; y flipped via a scale(1,-1) group.
    Content regions live inside #content (the client-side transform group). #}
 {% if oob %}<div id="canvas-wrap" hx-swap-oob="true">{% else %}<div id="canvas-wrap">{% endif %}
+  {# Re-rendered fresh on every canvas.html render (incl. OOB swaps) -- a plain (not
+     display:none) instance is always present pre-swap for htmx to find via hx-indicator,
+     and the post-swap instance is always freshly hidden (never carries .htmx-request
+     over). Top-right so it doesn't collide with #thumb3d (bottom-right). #}
+  <div id="canvas-spinner" class="spinner" aria-hidden="true">rendering…</div>
   {% if warnings %}
   <mark class="warnings">
     {% for w in warnings %}<span>{{ w }}</span>{% endfor %}
