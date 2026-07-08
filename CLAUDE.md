@@ -270,7 +270,16 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
   expanded view should support drag-to-rotate.
 
 **Stage 5 progress:**
-- **Batch 8 DONE** (256 tests green, up from 250; stage3 CLI re-verified PASS untouched):
+- **Batch 8 DONE** (`7acc6c1` + review follow-ups `6e23dc1`; combined review APPROVED —
+  reviewer re-ran 75/75 fresh sweep bakes across all four matrices, reproduced the
+  pre-fix AttributeError crash at ba75357 exactly, and measured decorated-border↔base
+  abutment at ~5.5um worst case (print-irrelevant; docstring now says so). Follow-ups:
+  vacuous self-comparing assertion in the gear mirror test replaced with a phase-pinning
+  y-bounds check; abutment docstring qualified. **Superseded parallel-session branch
+  claude/gifted-spence-ece0b2 (ccb3f61, narrower band-aid fix) verdict: fully disposable
+  — deleted; preserved as archive/ccb3f61-superseded-shared-slot-fix.patch;
+  DECORATION_RESEARCH.md from that session moved to archive/ too.**)
+  Original entry (256 tests green, up from 250; stage3 CLI re-verified PASS untouched):
   **full-height border + shared-slot watertightness fix** — the "oreo" bug (user: "like an
   oreo... decorations do not punch through the whole shape") and a pre-existing (batch 6)
   shared-slot crash, fixed together by the same structural change. Border/BorderAccent are
