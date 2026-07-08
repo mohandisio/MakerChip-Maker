@@ -250,6 +250,24 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
 ~~Border decoration~~ (DONE, batch 6 — 5 ink presets from user's 2k_kevin reference).
 ~~Gear-edge silhouettes~~ (DONE, batch 7 — parametric disc outline).
 
+**Real-use feedback triage (2026-07-08, user's first hands-on session; batches 8-10):**
+- **Batch 8 (border/bake geometry)**: (a) bg/border_accent shared-slot → non-watertight
+  merged part (pre-existing batch 6, confirmed at 99b155b); (b) OREO BUG — border +
+  decoration exist only in the ink bands, middle band shows base color at the rim →
+  fix: border/border_accent become FULL-HEIGHT columns (0→3mm), base body = content
+  circle only; gear teeth become solid columns too; (c) decoration A/B mirror asymmetry
+  (phase 0.1234567 is not mirror-symmetric, unlike gear's y-axis phase) — subsumed by
+  (b): one full-height column can't misalign.
+- **Batch 9 (UI/UX)**: PNG transparency flattened to black square (image_regions
+  convert("RGB") — mask alpha out of extraction); segmented tab active-state lags/wrong +
+  no color change (active class only set on full render, not hx swaps); control density
+  too large on 14" MBP (excess scrolling vs mockup); gallery table overflows sidebar;
+  QR input debounce (currently regenerates per keystroke); htmx loading indicators for
+  canvas/content swaps.
+- **Batch 10 (3D thumbnail)**: always shows side A (should flip when side B active);
+  anchor to canvas-window right edge w/ padding (currently hugs the 2D svg's corner);
+  expanded view should support drag-to-rotate.
+
 **Stage 5 progress:**
 - **Batch 7 DONE** (`0c89577` + review test additions `bd97348`, 251 tests green; combined
   review APPROVED, no changes — reviewer independently re-ran 68/68 bakes, reproduced the
