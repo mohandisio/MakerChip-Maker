@@ -251,7 +251,13 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
 ~~Gear-edge silhouettes~~ (DONE, batch 7 — parametric disc outline).
 
 **Stage 5 progress:**
-- **Batch 7 DONE** (249 tests green, up from 224; full gear watertight sweep 90/90 x3
+- **Batch 7 DONE** (`0c89577` + review test additions `bd97348`, 251 tests green; combined
+  review APPROVED, no changes — reviewer independently re-ran 68/68 bakes, reproduced the
+  eps-gating regression claim exactly (0.01 global → 6 circle failures; gated → 0), and
+  CONFIRMED the bg/border_accent shared-slot bug is pre-existing batch-6 (identical
+  15/100 failures at 99b155b and 0c89577 — deferred as spawned task, correctly).
+  Review added: bake-level A/B border mirror-alignment test (odd tooth count) + exact
+  valley-margin assertion. Original entry (249 tests green, up from 224; full gear watertight sweep 90/90 x3
   fresh-process trials, circle-outline regression sweep 120/120 unchanged; live-verified
   on port 5055 — gear ring in canvas SVG, gear teeth in mesh.json's Base vertices
   (r=18.5..20.0 matching depth=1.5/R_DISC=20), export succeeded): **gear-edge
