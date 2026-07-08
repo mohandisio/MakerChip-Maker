@@ -449,7 +449,13 @@ def border_geoms(doc):
     This is the ONE construction path for border/accent geometry: `_compute` below calls
     it too (for per-face canvas preview), so preview and bake.py's physical, full-height
     Border/BorderAccent parts (Stage 5 batch 8 — the "oreo" fix) are always geometrically
-    identical modulo the face-independence that was already true of border geometry."""
+    identical modulo the face-independence that was already true of border geometry.
+
+    Abutment note: against the content circle / Base, "solid" borders abut bit-exactly
+    (same shapely object flows through); DECORATED borders pass through _decorate_annulus's
+    simplify/snap/close pipeline, so their inner boundary matches the content circle only
+    to sub-micron tolerance (measured ~5.5um worst case) — invisible at print scale and
+    watertight per part, but not bit-identical. Don't rely on literal equality."""
     content_area, thickness, warnings = _content_area_and_thickness(doc)
     outline_cfg, outline_warnings = effective_outline(doc)
     warnings += outline_warnings

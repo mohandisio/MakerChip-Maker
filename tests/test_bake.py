@@ -417,7 +417,11 @@ def test_gear_border_part_is_self_mirror_symmetric(tmp_path):
     assert "B_slot2" not in summary["parts"]
     border = _load_parts(out)["Border"].bounds
     assert border[0][0] == pytest.approx(-border[1][0], abs=1e-6)  # min_x == -max_x
-    assert border[0][1] == pytest.approx(border[0][1], abs=1e-6)  # y bounds untouched
+    # tooth 0 centered on +y: max_y reaches a tooth tip (r=20), min_y lands mid-flank
+    # between teeth — so |min_y| < max_y for an odd tooth count. Pins the phase, not
+    # just the symmetry (a phase-rotated gear would still pass the x-mirror check).
+    assert border[1][1] == pytest.approx(20.0, abs=1e-2)
+    assert abs(border[0][1]) < border[1][1] - 1e-3
 
 
 def test_gear_teeth_in_border_base_stays_within_content_circle(tmp_path):
