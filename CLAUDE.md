@@ -604,8 +604,29 @@ Planning-audit additions (2026-07-03 — specced earlier, never built):
   reassigns freely) and that's what shipped. Revisit only if real use shows suggestions
   annoy more than help; revert is ~3 lines in routes_face.py.
 - **Orca validation pass** — web-app 3MF output verified in Bambu flow only; Stage 5
-  success criteria explicitly includes Orca. (Bambu slice of two_face_demo.3mf = still
-  the open Task 7 user gate.)
+  success criteria explicitly includes Orca. (~~Bambu slice~~ **GATE CLOSED 2026-07-08:
+  user sliced a chip with satisfactory result** — the Task 7 physical gate is done;
+  Orca remains the open half.)
+
+**Small-fixes backlog (for a fresh session — accumulated review minors, all non-blocking):**
+- ~~Rebake demo files~~ (DONE 2026-07-08: `two_face_demo.3mf` 6 parts + `gear_demo.3mf`
+  7 parts, both rebaked post-batch-8 with full-height rims, verify PASS).
+- Duplicate `#canvas-wrap` CSS blocks in app.css (batch-5 reviewer; may have shifted
+  again with batch-9 density work — consolidate).
+- `regions.py` dash_dot branch duplicates `_dots` radius/mid_r math (~6 lines, batch-6
+  reviewer — extract shared helper; re-run a decoration bake sweep after ANY change here).
+- Sidebar density second pass: ~300px scroll remains on General at 982px viewport
+  (batch 9 accepted partial win; candidates: collapse Save/Gallery/Export into
+  details/summary, or two-column fieldset rows).
+- `create_app(":memory:")` fails at factory (pre-existing Store reconnect-per-op trait,
+  accepted since Task 3 — either document as unsupported or give Store a persistent
+  in-memory mode via shared connection).
+- RGBA transparency test asserts via region count, not explicit area bound (batch-9
+  reviewer nit — make it self-documenting).
+- Gallery refetch-per-render + logo double-image_regions: both ACCEPTED tradeoffs,
+  why-commented — do not "fix" without re-reading those comments.
+- Logo-suggestion decision point: keep nearest-slot suggestions? (user verdict from
+  real use pending — revert is ~3 lines in routes_face.py.)
 Success: daily-drivable tool; UX validated by real use, not spec.
 NOT a goal: hosting/deploy — distant enhancement only (would be a container + Linux-host
 exercise; app is plain WSGI + SQLite, needs no code changes, so deferring costs nothing).
@@ -847,10 +868,9 @@ opus (4.8) preferred, sonnet 5 minimum — user decision, never haiku.
   + real server; documented in module docstring). Bake failure → FULL app page + open
   export panel + <mark> + 422 (new `full_page()` helper in app.py, index route reuses it).
   Export panel = zero-JS details/summary, plain form POST (htmx can't download).
-  **GATE OPEN (user's manual step): slice `two_face_demo.3mf` (repo root, gitignored;
-  QR→makerworld.com on A, "MAKER" on B, 1.5mm border slot 2; 7 watertight parts, verify
-  PASS, baked with final code) in Bambu Studio.** Physical print optional per Stage 1-3
-  pattern. Lesson recorded: subagent reported a demo artifact that didn't exist on disk —
+  **GATE CLOSED 2026-07-08: user sliced a chip with satisfactory result** (was: slice
+  `two_face_demo.3mf` — QR→makerworld.com on A, "MAKER" on B, 1.5mm border slot 2 — in
+  Bambu Studio). Physical print optional per Stage 1-3 pattern. Lesson recorded: subagent reported a demo artifact that didn't exist on disk —
   spec reviewer caught it; verify artifacts before trusting reports.
 - **Task 8 DONE** (`80012e7`, 159 tests green): save/gallery, the last Stage 4 feature
   task. New `routes_gallery.py` (register pattern): `POST /chip/<id>/save` (name field
