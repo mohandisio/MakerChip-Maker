@@ -196,6 +196,8 @@ function closeOverlay() {
   if (!overlay) return;
   const thumb = document.getElementById("thumb3d");
   if (thumb) attach(thumb, 120);
+  // clear bindOrbit's inline grab cursor so the thumbnail's CSS `pointer` wins again
+  if (state.renderer) state.renderer.domElement.style.cursor = "";
   overlay.remove();
   state.expanded = false;
   // reset manual orbit so the thumbnail resumes its normal spin from a clean pose, not
