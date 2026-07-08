@@ -245,15 +245,28 @@ Build order + task specs: `~/.claude/plans/given-our-current-tech-spec-md-tender
 ### Stage 5 — Quality + UX tuning
 Goal: iterate the UX toward what the user actually wants (canvas feel, region-assignment
 flow, defaults), harden edge cases, Bambu+Orca validation pass. Candidates: 3D thumbnail,
-border decoration (DESIGNED 2026-07-07 from user's 2k_kevin reference image — batch 6 =
-five flat ink presets in the annulus: poker dashes / dots / dash+dot / inner dash ring /
-sunburst spikes, via `border.decoration = {style, count, accent_slot}`, annulus splits
-into border + border_accent regions, geometry_key includes decoration; batch 7 optional
-later = gear-edge silhouettes, needs parametric disc outline — deeper change).
+gear-edge silhouettes (optional batch 7 — parametric disc outline, deeper change).
 ~~Deep links~~ (DONE, batch 2). ~~8-color toggle~~ (DONE, batch 3).
 ~~SVG logo input~~ (DONE, batch 4). ~~3D thumbnail~~ (DONE, batch 5).
+~~Border decoration~~ (DONE, batch 6 — 5 ink presets from user's 2k_kevin reference).
 
 **Stage 5 progress:**
+- **Batch 6 DONE** (`d00c8e7` + review minors `8612659`, 224 tests green; combined review
+  APPROVED — reviewer independently re-ran the watertight sweep: **128 bakes, 0 failures**,
+  incl. adversarial count=33 whose phase clearance ≈ the snap grid): **border decoration
+  presets** — 5 flat ink styles (dashes/dots/dash_dot/inner_dash/sunburst) + solid default.
+  `border.decoration = {style, count, accent_slot}`; normalize deep-fills (old docs →
+  solid, byte-identical geometry — `_decorate_annulus` early-returns before any snap);
+  geometry_key includes style+count, EXCLUDES accent_slot (accent recolor = cache hit,
+  tested at regions AND route level). New `border_accent` region after `border`; bake
+  merges it into its accent slot's part (+7 lines bake.py, +7 svgrender.py — minimal).
+  **WATERTIGHT GOTCHA (worth remembering)**: decoration booleans against the disc's dense
+  128-quad-seg boundary produced slivers that passed float64 in-memory watertight checks
+  but BROKE after the lib3mf float32 write→reload. Fix = 4 layers in `_decorate_annulus`:
+  simplify(0.02) pre-decoration, set_precision 1e-4 snap, fixed angular phase 0.1234567
+  (avoids wedge edges hitting disc vertices), 0.005mm mitre close. Constants empirically
+  tuned + why-commented; re-run a bake sweep if new decoration styles are added.
+  Batch 7 (gear-edge silhouettes, parametric disc outline) remains optional/undispatched.
 - **Batch 5 DONE** (`638a3d0`, 200 tests green; combined review APPROVED, no changes
   required; live-verified rotate/expand/recolor/height-refetch): **3D thumbnail** —
   the deferred three.js island. `bake.build_parts(doc, store)` extracted (pure refactor,
