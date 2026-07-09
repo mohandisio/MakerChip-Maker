@@ -209,13 +209,14 @@ def _sunburst_triangles(count, r_outer, r_inner):
     return out
 
 
-def _decorate_annulus(annulus, style, count, r_outer, r_inner, gear=False):
+def _decorate_annulus(annulus, style, count, r_outer, r_inner, noncircular=False):
     """(border_geom, accent_geom) for a decorated border ring. `annulus` = the full
     border ring polygon (outline minus content_area); r_outer/r_inner are its radii (for
     wedge/dot/triangle construction — cheaper than deriving them from annulus bounds).
-    `gear` = whether `annulus`'s OUTER boundary is a gear silhouette rather than a plain
-    circle — widens the closing-buffer eps below (see its comment) for that case only,
-    so circle-outline behavior (proven safe by the batch-6 sweep) stays bit-identical.
+    `noncircular` = whether `annulus`'s OUTER boundary is a wavy silhouette (gear, scallop,
+    crown, polygon) rather than a plain circle — widens the closing-buffer eps below (see
+    its comment) for that case only, so circle-outline behavior (proven safe by the
+    batch-6 sweep) stays bit-identical.
 
     accent_geom is None for "solid" (no second region at all — old behavior, no
     geometry_key/region-count churn on existing docs). All other styles: accent =
@@ -283,18 +284,18 @@ def _decorate_annulus(annulus, style, count, r_outer, r_inner, gear=False):
     # styles x counts {4,5,8,13,36} x thicknesses {0.5,1.5,4.0,7.9}, 5 fresh-process
     # trials each — this was the fix that finally closed the last 2 failures.)
     #
-    # gear-outline widening (Stage 5 batch 7): a gear annulus's outer boundary is wavy,
-    # not circular, so decoration elements (esp. "sunburst") cross it at more numerous
-    # and less predictable angles than a smooth circle — 0.005mm left occasional slivers
-    # after reload. Widening to 0.01mm ONLY for gear (never for circle, which the
-    # original 5-trial sweep already proved safe at 0.005mm — re-tried at 0.01mm and it
-    # REGRESSED "dashes"/"sunburst" count=13 across all 4 thicknesses, confirming this
-    # class of GEOS closing-buffer noise is non-monotonic in eps, not a size threshold,
-    # so widening the shared constant is not safe) clears a fresh gear sweep: teeth
-    # {6,15,16,33,40} x depth {0.5,1.5,3.0} x border {2.0,4.0} x
-    # {solid,dashes,sunburst}, 3 fresh-process trials, 90/90 each time (see CLAUDE.md
-    # Stage 5 batch 7).
-    eps = 0.01 if gear else 0.005
+    # noncircular-outline widening (Stage 5 batch 7 gear, generalized batch 12): a wavy
+    # outer boundary — gear teeth, scallop lobes, polygon corners — crosses decoration
+    # elements at more numerous and less predictable angles than a smooth circle —
+    # 0.005mm left occasional slivers after reload. Widening to 0.01mm ONLY for
+    # noncircular outlines (never for circle, which the original 5-trial sweep already
+    # proved safe at 0.005mm — re-tried at 0.01mm and it REGRESSED "dashes"/"sunburst"
+    # count=13 across all 4 thicknesses, confirming this class of GEOS closing-buffer
+    # noise is non-monotonic in eps, not a size threshold, so widening the shared
+    # constant is not safe) clears a fresh gear sweep: teeth {6,15,16,33,40} x depth
+    # {0.5,1.5,3.0} x border {2.0,4.0} x {solid,dashes,sunburst}, 3 fresh-process trials,
+    # 90/90 each time (see CLAUDE.md Stage 5 batch 7).
+    eps = 0.01 if noncircular else 0.005
     border = _polys_only(border.buffer(eps, join_style="mitre").buffer(-eps, join_style="mitre"))
     accent = _polys_only(accent.buffer(eps, join_style="mitre").buffer(-eps, join_style="mitre"))
     return border, accent
@@ -596,7 +597,7 @@ def border_geoms(doc):
         decoration["count"],
         R_DISC,
         r_inner,
-        gear=(outline_cfg["shape"] == "gear"),
+        noncircular=(outline_cfg["shape"] != "circle"),
     )
     out = [("border", border_geom)]
     if accent_geom is not None:

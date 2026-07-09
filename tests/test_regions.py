@@ -760,3 +760,16 @@ def test_effective_outline_crown_clamps_silently():
     cfg, warnings = regions.effective_outline(_doc_with_outline("crown", thickness=1.04))
     assert cfg["depth_mm"] == 0.99
     assert warnings == []
+
+
+def test_decorated_border_regions_exist_on_scallop_outline():
+    # pins that decoration on a non-circular (scallop) outline still produces both
+    # border + accent regions — batch 12 routes this through the widened
+    # (formerly gear-only, now noncircular) closing-buffer eps in _decorate_annulus.
+    doc = _doc_with_outline("scallop", teeth=12, depth=1.0, thickness=2.0)
+    doc["border"]["decoration"] = {"style": "dashes", "count": 12, "accent_slot": 1}
+    parts, warnings = regions.border_geoms(doc)
+    names = dict(parts)
+    assert not warnings
+    assert "border" in names and not names["border"].is_empty
+    assert "border_accent" in names and not names["border_accent"].is_empty
