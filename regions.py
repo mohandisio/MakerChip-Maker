@@ -346,6 +346,8 @@ def _gear_polygon(teeth, depth_mm, profile="trapezoid"):
         tip_w = max(validate.NOZZLE / R_DISC, 0.05 * period)  # arc length >= nozzle
         valley_w = 0.35 * period
     else:
+        if profile not in _TOOTH_PROFILE_FRACS:
+            raise ValueError(f"unknown gear profile {profile!r}")
         tip_frac, valley_frac = _TOOTH_PROFILE_FRACS[profile]
         tip_w = tip_frac * period
         valley_w = valley_frac * period

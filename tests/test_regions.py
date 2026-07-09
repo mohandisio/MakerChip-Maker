@@ -650,16 +650,31 @@ def test_gear_trapezoid_profile_unchanged():
 def test_gear_pointed_tip_at_least_nozzle_wide():
     import math
 
-    # highest count = narrowest period; tip arc length must still be >= NOZZLE (0.4mm)
-    poly = regions._gear_polygon(40, 1.5, "pointed")
-    radii = [round(math.hypot(x, y), 6) for x, y in poly.exterior.coords]
-    tip_pts = [
-        p
-        for p, r in zip(poly.exterior.coords, radii, strict=True)
-        if abs(r - regions.R_DISC) < 1e-6
+    import validate
+
+    # highest count = narrowest period; the tip arc length must still be >= NOZZLE
+    # (0.4mm). Measure the REAL angular span of one tip arc (the tooth centered on +y,
+    # angle pi/2 — the phase anchor) rather than counting vertices at r=R_DISC, which
+    # would pass for arbitrarily narrow tips.
+    teeth = 40
+    poly = regions._gear_polygon(teeth, 1.5, "pointed")
+    half_period = math.pi / teeth
+    tip_angles = [
+        math.atan2(y, x)
+        for x, y in poly.exterior.coords
+        if abs(math.hypot(x, y) - regions.R_DISC) < 1e-6
+        and abs(math.atan2(y, x) - math.pi / 2) <= half_period
     ]
-    # 40 teeth, each tip sampled with >= 2 points spanning >= NOZZLE of arc
-    assert len(tip_pts) >= 40 * 2
+    assert len(tip_angles) >= 2
+    arc_len = (max(tip_angles) - min(tip_angles)) * regions.R_DISC
+    assert arc_len >= validate.NOZZLE - 1e-9
+
+
+def test_gear_unknown_profile_rejected():
+    # defense-in-depth behind the route whitelist: a bad profile string must raise a
+    # catchable ValueError, not a bare KeyError (never-500 contract)
+    with pytest.raises(ValueError, match="unknown gear profile"):
+        regions._gear_polygon(16, 1.5, "helix")
 
 
 def test_gear_square_profile_smaller_than_trapezoid():
