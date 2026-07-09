@@ -381,19 +381,23 @@ def _scallop_polygon(lobes, depth_mm):
     return Polygon(pts)
 
 
-_POLY_CORNER_SAMPLES = 12  # points per corner arc (inclusive of both ends)
+# points per corner arc (inclusive of both ends); ODD so the middle sample lands exactly
+# on the corner apex — max radius touches R_DISC precisely, and the per-corner samples
+# are symmetric about the apex (strengthens the mirror-symmetry argument).
+_POLY_CORNER_SAMPLES = 13
 
 
-def _rounded_polygon(n, corner_mm):
+def _rounded_polygon(corners, corner_mm):
     """Regular n-gon with rounded corners (UK 50p / £1 coin family). Equivalent to the
     Minkowski sum of a regular n-gon (circumradius R_DISC - corner_mm) with a disc of
     radius corner_mm, built as ONE hand-built vertex ring: each corner is an arc of
     radius corner_mm centered on the shrunk polygon's vertex, spanning exactly the
-    exterior angle (2*pi/n); the straight edges are the implicit polygon segments
+    exterior angle (2*pi/corners); the straight edges are the implicit polygon segments
     between consecutive arcs. Max radius lands exactly on R_DISC at each corner apex.
-    Vertex 0 on the +y axis -> x-mirror symmetric for any n (same lattice proof as
-    _gear_polygon). Inradius = (R_DISC - corner_mm)*cos(pi/n) + corner_mm; the border-
-    thickness feasibility check against that lives in effective_outline, not here."""
+    Vertex 0 on the +y axis -> x-mirror symmetric for any corner count (same lattice
+    proof as _gear_polygon). Inradius = (R_DISC - corner_mm)*cos(pi/corners) + corner_mm;
+    the border-thickness feasibility check against that lives in effective_outline, not
+    here."""
     rv = R_DISC - corner_mm
     pts = []
 
@@ -401,10 +405,10 @@ def _rounded_polygon(n, corner_mm):
         if not pts or abs(pts[-1][0] - x) > 1e-9 or abs(pts[-1][1] - y) > 1e-9:
             pts.append((x, y))
 
-    for i in range(n):
-        vdir = math.pi / 2 + i * 2 * math.pi / n
+    for i in range(corners):
+        vdir = math.pi / 2 + i * 2 * math.pi / corners
         cx, cy = rv * math.cos(vdir), rv * math.sin(vdir)
-        a0, a1 = vdir - math.pi / n, vdir + math.pi / n
+        a0, a1 = vdir - math.pi / corners, vdir + math.pi / corners
         for k in range(_POLY_CORNER_SAMPLES):
             a = a0 + (a1 - a0) * k / (_POLY_CORNER_SAMPLES - 1)
             add(cx + corner_mm * math.cos(a), cy + corner_mm * math.sin(a))
