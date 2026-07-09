@@ -214,7 +214,7 @@ def nearest_slot(rgb, palette):
 
 def geometry_key(doc, face):
     """sha256 over the geometry-affecting subset for `face`: type, content, transform,
-    border thickness, border decoration style+count, whole-chip outline shape+teeth+depth.
+    border thickness, border decoration style+count, whole-chip outline shape+teeth+depth+profile.
     Colors/palette/heights/name/accent_slot are excluded — recolor never regenerates
     geometry (core project rule). accent_slot is color-only (which slot border_accent
     bakes to), same as border.slot's color-only sibling "slot" being excluded — only
