@@ -687,3 +687,50 @@ def test_gear_square_profile_smaller_than_trapezoid():
     # > 1mm^2 apart. Directional assert also catches a regression that flips which
     # profile is larger (e.g. swapped tuple values in _TOOTH_PROFILE_FRACS).
     assert tr.area - sq.area > 1.0
+
+
+def _doc_with_outline(shape, teeth=8, depth=1.5, thickness=3.0):
+    doc = document.normalize(document.new_doc())
+    doc["outline"] = {"shape": shape, "teeth": teeth, "depth_mm": depth, "profile": "trapezoid"}
+    doc["border"]["thickness_mm"] = thickness
+    return doc
+
+
+def test_effective_outline_scallop_clamps_depth_like_gear():
+    cfg, warnings = regions.effective_outline(
+        _doc_with_outline("scallop", depth=3.0, thickness=2.0)
+    )
+    assert cfg["depth_mm"] == round(2.0 - regions._GEAR_VALLEY_MARGIN, 2)
+    assert warnings
+
+
+def test_effective_outline_scallop_thin_border_falls_back_to_circle():
+    cfg, warnings = regions.effective_outline(_doc_with_outline("scallop", thickness=0.0))
+    assert cfg["shape"] == "circle" and warnings
+
+
+def test_effective_outline_crown_pins_depth():
+    cfg, _ = regions.effective_outline(_doc_with_outline("crown", depth=2.5, thickness=3.0))
+    assert cfg["depth_mm"] == regions._CROWN_DEPTH  # user depth ignored for the preset
+
+
+def test_effective_outline_polygon_infeasible_falls_back():
+    # 6 sides needs ~2.7mm+ border (inradius table in the research doc); 1.0mm can't host it
+    cfg, warnings = regions.effective_outline(
+        _doc_with_outline("polygon", teeth=6, depth=2.0, thickness=1.0)
+    )
+    assert cfg["shape"] == "circle" and warnings
+
+
+def test_effective_outline_polygon_feasible_passes_through():
+    cfg, warnings = regions.effective_outline(
+        _doc_with_outline("polygon", teeth=12, depth=2.0, thickness=2.0)
+    )
+    assert cfg["shape"] == "polygon" and not warnings
+
+
+def test_effective_outline_polygon_sides_clamped():
+    cfg, warnings = regions.effective_outline(
+        _doc_with_outline("polygon", teeth=40, depth=2.0, thickness=3.0)
+    )
+    assert cfg["teeth"] == document.POLYGON_N_MAX and warnings

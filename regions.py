@@ -465,28 +465,63 @@ _GEAR_VALLEY_MARGIN = 0.05
 
 def effective_outline(doc):
     """(outline_dict, warnings): doc["outline"] repaired against the (thickness-capped)
-    border ring it must be carved into. A gear needs an actual border to cut teeth out
-    of, so thickness too thin for a real ring (<= _GEAR_VALLEY_MARGIN) silently falls
-    back to circle; a too-deep gear clamps to the available ring width (minus the
-    valley margin above). Pure function of the whole doc, not a face — the SAME repaired
-    outline backs the border annulus, wherever it's built (`border_geoms` below, called
-    from both per-face `_compute` for preview and bake.py for the physical Border part —
-    Stage 5 batch 8), so preview and bake teeth always match. Auto-repair + warn, not
-    hard-fail — house policy (see module docstring / CLAUDE.md validate.py notes)."""
+    border ring it must be carved into. Covers all carved shapes, not just gear:
+    - "gear"/"scallop"/"crown" (radius-modulated: valleys cut into the ring) need an
+      actual border to carve teeth/lobes out of, so thickness too thin for a real ring
+      (<= _GEAR_VALLEY_MARGIN) silently falls back to circle; a too-deep tooth/lobe
+      clamps to the available ring width (minus the valley margin above). "crown" is a
+      fixed preset (_CROWN_DEPTH) — user depth_mm is pinned, not repaired, and the clamp
+      never warns for it (only the needs-a-border fallback can still fire).
+    - "polygon" (flat-edge, rounded corners) is a different feasibility shape: not a
+      depth clamp but an inradius condition — the rounded polygon must still contain the
+      content circle + margin. inradius = (R_DISC - corner_mm)*cos(pi/corners) + corner_mm
+      (see _rounded_polygon docstring); too-thin a border for the requested corner count
+      falls back to circle. teeth (corner count) is also re-clamped to
+      [document.TEETH_MIN, document.POLYGON_N_MAX] in case a doc arrives with a stale/
+      out-of-range value the route clamp didn't cover.
+    Pure function of the whole doc, not a face — the SAME repaired outline backs the
+    border annulus, wherever it's built (`border_geoms` below, called from both per-face
+    `_compute` for preview and bake.py for the physical Border part — Stage 5 batch 8),
+    so preview and bake outlines always match. Auto-repair + warn, not hard-fail — house
+    policy (see module docstring / CLAUDE.md validate.py notes)."""
     outline = dict(doc["outline"])
     thickness = min(doc["border"]["thickness_mm"], R_DISC - _MIN_CONTENT_R)
     warnings = []
-    if outline["shape"] == "gear":
+    shape = outline["shape"]
+
+    if shape == "crown":
+        # preset: depth is pinned, not user-set (teeth already ignored by outline_polygon)
+        outline["depth_mm"] = _CROWN_DEPTH
+
+    if shape in ("gear", "scallop", "crown"):
+        # radius-modulated shapes carve valleys into the border ring: same repair as
+        # batch-7 gear — no ring, no shape; too-deep clamps to the ring width.
         if thickness <= _GEAR_VALLEY_MARGIN:
-            warnings.append("gear edge needs a border; using circle outline")
+            warnings.append(f"{shape} edge needs a border; using circle outline")
             outline["shape"] = "circle"
         elif outline["depth_mm"] > thickness - _GEAR_VALLEY_MARGIN:
             clamped = round(thickness - _GEAR_VALLEY_MARGIN, 2)
-            warnings.append(
-                f"gear depth {outline['depth_mm']}mm exceeds border thickness "
-                f"{thickness}mm; clamped to {clamped}mm"
-            )
+            if shape != "crown":  # crown is a preset; clamp silently to keep the UI quiet
+                warnings.append(
+                    f"{shape} depth {outline['depth_mm']}mm exceeds border thickness "
+                    f"{thickness}mm; clamped to {clamped}mm"
+                )
             outline["depth_mm"] = clamped
+    elif shape == "polygon":
+        # flat-edge shape: feasibility is an inradius condition, not a depth clamp —
+        # the rounded polygon must still contain the content circle + margin.
+        corners = max(document.TEETH_MIN, min(document.POLYGON_N_MAX, outline["teeth"]))
+        if corners != outline["teeth"]:
+            warnings.append(f"polygon sides clamped to {corners}")
+            outline["teeth"] = corners
+        c = outline["depth_mm"]
+        inradius = (R_DISC - c) * math.cos(math.pi / corners) + c
+        if inradius < (R_DISC - thickness) + _GEAR_VALLEY_MARGIN:
+            warnings.append(
+                f"{corners}-sided outline needs a thicker border "
+                f"(>={round(R_DISC - inradius + _GEAR_VALLEY_MARGIN, 2)}mm); using circle outline"
+            )
+            outline["shape"] = "circle"
     return outline, warnings
 
 
