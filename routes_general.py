@@ -109,7 +109,7 @@ def register(app, store, *, oob_canvas):
             # accent slot changed, since geometry_key is unaffected).
             touches_geometry = True
 
-        outline_fields = ("outline_shape", "outline_teeth", "outline_depth_mm")
+        outline_fields = ("outline_shape", "outline_teeth", "outline_depth_mm", "outline_profile")
         if any(k in request.form for k in outline_fields):
             outline = doc["outline"]
             shape = request.form.get("outline_shape", outline["shape"])
@@ -125,7 +125,15 @@ def register(app, store, *, oob_canvas):
             except ValueError:
                 return render_general_error(chip_id, doc, "invalid tooth depth")
             depth_mm = round(max(document.DEPTH_MIN, min(document.DEPTH_MAX, depth_mm)), 2)
-            doc["outline"] = {"shape": shape, "teeth": teeth, "depth_mm": depth_mm}
+            profile = request.form.get("outline_profile", outline.get("profile", "trapezoid"))
+            if profile not in document.OUTLINE_PROFILES:
+                return render_general_error(chip_id, doc, f"unknown outline profile {profile!r}")
+            doc["outline"] = {
+                "shape": shape,
+                "teeth": teeth,
+                "depth_mm": depth_mm,
+                "profile": profile,
+            }
             # outline is a real region-affecting property (border ring shape + bake base
             # body — document.geometry_key), same reasoning as the border block above.
             touches_geometry = True

@@ -62,6 +62,8 @@ def create_app(db_path="makerchips.db"):
     app.jinja_env.globals["DECORATION_STYLES"] = document.DECORATION_STYLES
     # outline <select> options (Stage 5 batch 7) — same whitelist-exposure precedent.
     app.jinja_env.globals["OUTLINE_SHAPES"] = document.OUTLINE_SHAPES
+    # gear tooth profile <select> options (Stage 5 batch 12) — same whitelist-exposure precedent.
+    app.jinja_env.globals["OUTLINE_PROFILES"] = document.OUTLINE_PROFILES
 
     # --- shared helpers ------------------------------------------------------------------
 

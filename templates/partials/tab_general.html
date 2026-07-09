@@ -113,14 +113,25 @@
         </select>
       </label>
       {% if doc.outline.shape != "circle" %}
-      <label>Teeth
+      {% if doc.outline.shape != "crown" %}
+      <label>{{ "Sides" if doc.outline.shape == "polygon" else ("Lobes" if doc.outline.shape == "scallop" else "Teeth") }}
         <input type="number" name="outline_teeth" min="6" max="40" step="1"
                value="{{ doc.outline.teeth }}" />
       </label>
-      <label>Depth mm
+      <label>{{ "Corner mm" if doc.outline.shape == "polygon" else "Depth mm" }}
         <input type="number" name="outline_depth_mm" min="0.5" max="3.0" step="0.1"
                value="{{ doc.outline.depth_mm }}" />
       </label>
+      {% endif %}
+      {% if doc.outline.shape == "gear" %}
+      <label>Profile
+        <select name="outline_profile">
+          {% for p in OUTLINE_PROFILES %}
+          <option value="{{ p }}" {{ 'selected' if p == doc.outline.profile }}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
       {% endif %}
     </form>
   </fieldset>

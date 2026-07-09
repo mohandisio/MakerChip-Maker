@@ -983,6 +983,64 @@ def test_general_outline_oob_canvas_contains_gear_path(client, store):
     assert 'data-outline-shape="gear"' in body
 
 
+# --- /general: outline profile + new shapes (Stage 5 batch 12) -------------------------
+
+
+def test_general_outline_profile_persists(client, store):
+    cid = _new_chip_id(store)
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={
+            "outline_shape": "gear",
+            "outline_teeth": "16",
+            "outline_depth_mm": "1.5",
+            "outline_profile": "square",
+            "face": "a",
+        },
+    )
+    assert r.status_code == 200
+    assert store.get_chip(cid)["outline"]["profile"] == "square"
+
+
+def test_general_outline_profile_whitelist_422(client, store):
+    cid = _new_chip_id(store)
+    r = client.post(
+        f"/chip/{cid}/general",
+        data={"outline_shape": "gear", "outline_profile": "helix", "face": "a"},
+    )
+    assert r.status_code == 422
+
+
+def test_general_outline_edit_preserves_profile(client, store):
+    # regression: the old full-replace dict dropped profile on every outline edit
+    cid = _new_chip_id(store)
+    client.post(
+        f"/chip/{cid}/general",
+        data={"outline_shape": "gear", "outline_profile": "square", "face": "a"},
+    )
+    client.post(
+        f"/chip/{cid}/general",
+        data={"outline_shape": "gear", "outline_teeth": "20", "face": "a"},
+    )
+    assert store.get_chip(cid)["outline"]["profile"] == "square"
+
+
+def test_general_outline_new_shapes_accepted(client, store):
+    cid = _new_chip_id(store)
+    for shape in ("scallop", "crown", "polygon"):
+        r = client.post(
+            f"/chip/{cid}/general",
+            data={
+                "outline_shape": shape,
+                "outline_teeth": "8",
+                "outline_depth_mm": "1.5",
+                "face": "a",
+            },
+        )
+        assert r.status_code == 200, shape
+        assert store.get_chip(cid)["outline"]["shape"] == shape
+
+
 # --- /palette: add/remove slots (Task 6) ----------------------------------------------
 
 
