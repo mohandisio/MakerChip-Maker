@@ -517,9 +517,13 @@ def effective_outline(doc):
         c = outline["depth_mm"]
         inradius = (R_DISC - c) * math.cos(math.pi / corners) + c
         if inradius < (R_DISC - thickness) + _GEAR_VALLEY_MARGIN:
+            # ceil, not round: the displayed threshold must itself pass this check when
+            # entered verbatim — round-to-nearest can land up to 0.005mm BELOW the true
+            # minimum, so the suggested thickness would still fall back to circle.
+            needed = math.ceil((R_DISC - inradius + _GEAR_VALLEY_MARGIN) * 100) / 100
             warnings.append(
                 f"{corners}-sided outline needs a thicker border "
-                f"(>={round(R_DISC - inradius + _GEAR_VALLEY_MARGIN, 2)}mm); using circle outline"
+                f"(>={needed}mm); using circle outline"
             )
             outline["shape"] = "circle"
     return outline, warnings

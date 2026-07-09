@@ -734,3 +734,29 @@ def test_effective_outline_polygon_sides_clamped():
         _doc_with_outline("polygon", teeth=40, depth=2.0, thickness=3.0)
     )
     assert cfg["teeth"] == document.POLYGON_N_MAX and warnings
+
+
+def test_effective_outline_polygon_warned_threshold_is_sufficient():
+    # the warned ">= X mm" must itself pass when entered verbatim (ceil, not round —
+    # round-to-nearest displayed 2.46 for n=6 c=2.0, and 2.46 still fell back)
+    import math
+    import re
+
+    _, warnings = regions.effective_outline(
+        _doc_with_outline("polygon", teeth=6, depth=2.0, thickness=1.0)
+    )
+    warned = float(re.search(r">=([\d.]+)mm", warnings[0]).group(1))
+    inradius = (20.0 - 2.0) * math.cos(math.pi / 6) + 2.0
+    assert warned == math.ceil((20.0 - inradius + regions._GEAR_VALLEY_MARGIN) * 100) / 100
+    cfg, warnings2 = regions.effective_outline(
+        _doc_with_outline("polygon", teeth=6, depth=2.0, thickness=warned)
+    )
+    assert cfg["shape"] == "polygon" and not warnings2
+
+
+def test_effective_outline_crown_clamps_silently():
+    # crown's pinned 1.0 depth exceeds 1.04 - margin -> clamps to 0.99 with NO warning
+    # (preset stays quiet; only the needs-a-border fallback may warn for crown)
+    cfg, warnings = regions.effective_outline(_doc_with_outline("crown", thickness=1.04))
+    assert cfg["depth_mm"] == 0.99
+    assert warnings == []
