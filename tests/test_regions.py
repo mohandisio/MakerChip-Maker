@@ -662,15 +662,13 @@ def test_gear_pointed_tip_at_least_nozzle_wide():
     assert len(tip_pts) >= 40 * 2
 
 
-def test_gear_square_profile_differs_from_trapezoid():
+def test_gear_square_profile_smaller_than_trapezoid():
     sq = regions._gear_polygon(16, 1.5, "square")
     tr = regions._gear_polygon(16, 1.5, "trapezoid")
-    # NOTE: naive intuition says square (no sloped flank) should fill MORE area than
-    # trapezoid, but verified numerically it's the opposite for these exact fracs
-    # (0.50/0.50 vs 0.45/0.35): trapezoid's flank is a straight chord whose r^2-weighted
-    # contribution stays close to full height (convexity of r^2), while square's larger
-    # valley_frac (0.50 vs 0.35) removes more low-height material overall. Confirmed
-    # across teeth {6,16,33,40} x depth {0.5,1.5,3.0}: sq.area < tr.area every time,
-    # never within 1mm^2. So this test only asserts the profiles are geometrically
-    # distinct, not a directional claim.
-    assert abs(sq.area - tr.area) > 1.0
+    # Verified direction (counter to naive intuition): square < trapezoid for these
+    # fracs (0.50/0.50 vs 0.45/0.35) — trapezoid's straight-chord flanks keep more
+    # r^2-weighted area, while square's larger 0.50 valley removes more low-radius
+    # material. Confirmed across teeth {6,16,33,40} x depth {0.5,1.5,3.0}: always
+    # > 1mm^2 apart. Directional assert also catches a regression that flips which
+    # profile is larger (e.g. swapped tuple values in _TOOTH_PROFILE_FRACS).
+    assert tr.area - sq.area > 1.0
