@@ -441,3 +441,11 @@ def test_nearest_slot_unchanged_with_eight_entry_palette():
     assert len(palette) == 8
     assert document.nearest_slot((0, 0, 0), palette) == 0  # still black, slot 0
     assert document.nearest_slot((255, 0, 0), palette) == 4  # exact match, new slot
+
+
+def test_decoration_styles_include_spot_family():
+    for style in ("spots", "stripes", "pinstripe", "double_dots"):
+        assert style in document.DECORATION_STYLES
+    # originals must survive — old docs reference them
+    for style in ("solid", "dashes", "dots", "dash_dot", "inner_dash", "sunburst"):
+        assert style in document.DECORATION_STYLES

@@ -27,7 +27,19 @@ NAME_MAX_LEN = 100  # chip/export name cap (silent truncate; keeps topbar + file
 
 # Border decoration (Stage 5 batch 6): flat ink patterns inside the border annulus, split
 # into "border" + "border_accent" regions. count is route-clamped [DECORATION_COUNT_MIN,MAX].
-DECORATION_STYLES = ("solid", "dashes", "dots", "dash_dot", "inner_dash", "sunburst")
+DECORATION_STYLES = (
+    "solid",
+    "dashes",
+    "dots",
+    "dash_dot",
+    "inner_dash",
+    "sunburst",
+    # batch 13 — authentic poker-chip/coin spot family (research catalog B1/B2/B3/B8):
+    "spots",
+    "stripes",
+    "pinstripe",
+    "double_dots",
+)
 DECORATION_COUNT_MIN, DECORATION_COUNT_MAX = 4, 36
 
 # Outline (Stage 5 batch 7, extended batch 12): whole-chip silhouette, not per-face —

@@ -253,6 +253,13 @@ def _decorate_annulus(annulus, style, count, r_outer, r_inner, noncircular=False
         elements = _dash_wedges(count, band_r)
     elif style == "sunburst":
         elements = _sunburst_triangles(count, r_outer, r_inner)
+    # temporary batch-13 stubs — each is replaced by its real branch in later tasks;
+    # aliased to watertight-proven primitives so the whitelist+dispatch land atomically
+    # (routes accept a style the instant it's in DECORATION_STYLES).
+    elif style in ("spots", "stripes"):
+        elements = _dash_wedges(count, r_outer)
+    elif style in ("pinstripe", "double_dots"):
+        elements = _dots(count, r_outer, r_inner)
     else:
         raise ValueError(f"unknown border decoration style {style!r}")
 
