@@ -494,6 +494,30 @@ def test_gear_profiles_bake_watertight(tmp_path, profile):
     assert all(m.is_watertight for m in parts.values())
 
 
+@pytest.mark.parametrize(
+    "shape,style",
+    [("crown", "dashes"), ("polygon", "sunburst")],
+)
+def test_decorated_new_outlines_bake_watertight(tmp_path, shape, style):
+    # committed tripwire for the noncircular decoration eps path on crown/polygon — the
+    # full shape×style matrix lives in the (uncommitted) batch-12 sweep script; scallop's
+    # equivalent lives in test_regions. Without these, a regression in decorated-crown or
+    # decorated-polygon watertightness would only surface at the next manual sweep.
+    doc = document.normalize(document.new_doc())
+    doc["outline"] = {"shape": shape, "teeth": 8, "depth_mm": 1.0, "profile": "trapezoid"}
+    doc["border"]["thickness_mm"] = 2.5
+    doc["border"]["decoration"] = {"style": style, "count": 12, "accent_slot": 1}
+
+    out = str(tmp_path / "chip.3mf")
+    summary = bake.bake_chip(doc, out)
+    assert chip.verify(out, n_parts=summary["count"])
+    assert "Border" in summary["parts"]
+    assert "BorderAccent" in summary["parts"]  # decoration must yield a real accent part
+
+    parts = _load_parts(out)
+    assert all(m.is_watertight for m in parts.values())
+
+
 # ---------- build_parts seam (Stage 5 batch 5) ----------
 
 

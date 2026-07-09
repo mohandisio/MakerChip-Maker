@@ -454,13 +454,14 @@ def outline_polygon(outline):
     return Point(0, 0).buffer(R_DISC, quad_segs=128)
 
 
-# Keep gear valleys strictly INSIDE content_area's radius, never touching it: a depth
-# clamped to exactly the border thickness makes the annulus pinch to zero width at
-# every valley (valley radius == content_area radius) — a knife-edge that isn't
-# printable anyway, and produced a genuine non-watertight part after 3MF reload once
-# "sunburst" decoration was intersected on top of the pinch (Stage 5 batch 7 sweep:
-# teeth=40 depth=3.0 border=2.0 sunburst — see CLAUDE.md). 0.05mm margin is invisible
-# at 40mm disc scale and comfortably clears it.
+# Keep carved-outline valleys (gear teeth, scallop/crown lobes — batch 12 shares this
+# constant across every radius-modulated shape) strictly INSIDE content_area's radius,
+# never touching it: a depth clamped to exactly the border thickness makes the annulus
+# pinch to zero width at every valley (valley radius == content_area radius) — a
+# knife-edge that isn't printable anyway, and produced a genuine non-watertight part
+# after 3MF reload once "sunburst" decoration was intersected on top of the pinch
+# (Stage 5 batch 7 sweep: teeth=40 depth=3.0 border=2.0 sunburst — see CLAUDE.md).
+# 0.05mm margin is invisible at 40mm disc scale and comfortably clears it.
 _GEAR_VALLEY_MARGIN = 0.05
 
 

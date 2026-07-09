@@ -30,11 +30,11 @@ NAME_MAX_LEN = 100  # chip/export name cap (silent truncate; keeps topbar + file
 DECORATION_STYLES = ("solid", "dashes", "dots", "dash_dot", "inner_dash", "sunburst")
 DECORATION_COUNT_MIN, DECORATION_COUNT_MAX = 4, 36
 
-# Outline (Stage 5 batch 7): whole-chip silhouette, not per-face — "circle" is today's
-# 40mm disc unchanged; "gear" carves teeth into the border ring (regions.py
-# outline_polygon). teeth/depth_mm are route-clamped [TEETH_MIN,MAX]/[DEPTH_MIN,MAX].
-# scallop/crown/polygon (batch 12) are additional whole-chip silhouettes; geometry lands
-# in a later task, this is schema groundwork only.
+# Outline (Stage 5 batch 7, extended batch 12): whole-chip silhouette, not per-face —
+# "circle" is today's 40mm disc unchanged; "gear"/"scallop"/"crown" carve into the border
+# ring; "polygon" is a rounded regular n-gon (regions.py outline_polygon). teeth/depth_mm
+# are route-clamped [TEETH_MIN,MAX]/[DEPTH_MIN,MAX]; for polygon, teeth = side count
+# (effective_outline re-clamps to POLYGON_N_MAX) and depth_mm = corner radius.
 OUTLINE_SHAPES = ("circle", "gear", "scallop", "crown", "polygon")
 # gear tooth profile (batch 12): trapezoid = original batch-7 tooth; square = castellated
 # (vertical flanks); pointed = sawtooth (tip width floored at the nozzle, see regions.py).

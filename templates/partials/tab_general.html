@@ -114,8 +114,11 @@
       </label>
       {% if doc.outline.shape != "circle" %}
       {% if doc.outline.shape != "crown" %}
+      {# polygon's real ceiling is POLYGON_N_MAX (12) — hint it in the input so the
+         browser range matches what effective_outline will accept without a clamp warn #}
       <label>{{ "Sides" if doc.outline.shape == "polygon" else ("Lobes" if doc.outline.shape == "scallop" else "Teeth") }}
-        <input type="number" name="outline_teeth" min="6" max="40" step="1"
+        <input type="number" name="outline_teeth" min="6"
+               max="{{ 12 if doc.outline.shape == 'polygon' else 40 }}" step="1"
                value="{{ doc.outline.teeth }}" />
       </label>
       <label>{{ "Corner mm" if doc.outline.shape == "polygon" else "Depth mm" }}
