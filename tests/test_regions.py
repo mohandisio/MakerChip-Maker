@@ -126,6 +126,12 @@ def test_no_border_when_zero():
 # ---------- border decoration ----------
 
 
+def _annulus(thickness=2.0):
+    outer = Point(0, 0).buffer(regions.R_DISC, quad_segs=128)
+    inner = Point(0, 0).buffer(regions.R_DISC - thickness, quad_segs=128)
+    return outer.difference(inner)
+
+
 def test_solid_decoration_has_no_accent_region():
     d = document.new_doc()
     d["border"]["thickness_mm"] = 2.0
@@ -194,6 +200,28 @@ def test_dots_stay_within_ring():
         Point(0, 0).buffer(20, quad_segs=128).difference(Point(0, 0).buffer(17, quad_segs=128))
     )
     assert accent.geom.within(annulus.buffer(0.01))
+
+
+def test_spots_produces_count_accent_blocks():
+    border, accent = regions._decorate_annulus(
+        _annulus(), "spots", 4, regions.R_DISC, regions.R_DISC - 2.0
+    )
+    assert accent is not None
+    blocks = list(accent.geoms) if hasattr(accent, "geoms") else [accent]
+    assert len(blocks) == 4
+
+
+def test_spots_duty_ratio_vs_dashes():
+    # spots duty (0.30 of period) vs dashes duty (0.50): with equal count, total accent
+    # area ratio ≈ duty ratio. Spots are narrower per-block than dashes at duty 0.30 vs
+    # 0.50 — the assertion checks that ratio, not literal "wider".
+    _, spots = regions._decorate_annulus(
+        _annulus(), "spots", 4, regions.R_DISC, regions.R_DISC - 2.0
+    )
+    _, dashes = regions._decorate_annulus(
+        _annulus(), "dashes", 4, regions.R_DISC, regions.R_DISC - 2.0
+    )
+    assert abs(spots.area / dashes.area - regions._SPOT_DUTY / 0.5) < 0.02
 
 
 def test_decoration_style_change_busts_cache():

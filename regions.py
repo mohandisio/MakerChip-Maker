@@ -162,12 +162,24 @@ def _wedge(r_outer, angle0, angle1):
     return Polygon(pts)
 
 
-def _dash_wedges(count, r_outer):
-    """`count` wedges, each spanning half of one period (360/count)/2 degrees, evenly
-    spaced around the circle — the "dashes" and dash-half of "dash_dot" primitive."""
+# Edge-spot duty cycle: fraction of one angular period each spot block fills. 0.30 reads
+# as the classic wide casino block at count 3-8 without merging neighbors at high counts
+# (research: canonical patterns are 3/4/6/8 wide blocks).
+_SPOT_DUTY = 0.30
+
+
+def _spot_wedges(count, r_outer, duty):
+    """`count` wedges, each spanning `duty` of one period — the generalized dash/spot
+    primitive. duty=0.5 IS the batch-6 "dashes" geometry (0.5 * period == period / 2
+    bit-exactly in IEEE754), which the dashes regression tests lean on."""
     period = 2 * math.pi / count
-    half = period / 2
-    return [_wedge(r_outer, _PHASE + i * period, _PHASE + i * period + half) for i in range(count)]
+    width = duty * period
+    return [_wedge(r_outer, _PHASE + i * period, _PHASE + i * period + width) for i in range(count)]
+
+
+def _dash_wedges(count, r_outer):
+    """`count` wedges, each spanning half of one period — the "dashes" primitive."""
+    return _spot_wedges(count, r_outer, 0.5)
 
 
 def _dots(count, r_outer, r_inner):
@@ -253,10 +265,12 @@ def _decorate_annulus(annulus, style, count, r_outer, r_inner, noncircular=False
         elements = _dash_wedges(count, band_r)
     elif style == "sunburst":
         elements = _sunburst_triangles(count, r_outer, r_inner)
+    elif style == "spots":
+        elements = _spot_wedges(count, r_outer, _SPOT_DUTY)
     # temporary batch-13 stubs — each is replaced by its real branch in later tasks;
     # aliased to watertight-proven primitives so the whitelist+dispatch land atomically
     # (routes accept a style the instant it's in DECORATION_STYLES).
-    elif style in ("spots", "stripes"):
+    elif style == "stripes":
         elements = _dash_wedges(count, r_outer)
     elif style in ("pinstripe", "double_dots"):
         elements = _dots(count, r_outer, r_inner)
