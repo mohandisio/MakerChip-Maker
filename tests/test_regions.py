@@ -556,13 +556,16 @@ def test_no_double_transform_svg_uses_local_bake_uses_transformed():
     assert fg_ctx["d"] != svgrender.path_d(fg.geom)
 
 
-@pytest.mark.parametrize("lobes", [6, 12, 21, 33, 40])
-def test_scallop_polygon_mirror_symmetric(lobes):
+# (40, 3.0) pins the riskiest corner: max lobes at max depth (densest, deepest wave).
+@pytest.mark.parametrize(
+    ("lobes", "depth"), [(6, 1.5), (12, 1.5), (21, 1.5), (33, 1.5), (40, 1.5), (40, 3.0)]
+)
+def test_scallop_polygon_mirror_symmetric(lobes, depth):
     from shapely.affinity import scale as shapely_scale
 
-    poly = regions._scallop_polygon(lobes, 1.5)
+    poly = regions._scallop_polygon(lobes, depth)
     mirrored = shapely_scale(poly, xfact=-1, yfact=1, origin=(0, 0))
-    assert poly.symmetric_difference(mirrored).area < 1e-6, f"lobes={lobes}"
+    assert poly.symmetric_difference(mirrored).area < 1e-6, f"lobes={lobes} depth={depth}"
 
 
 def test_scallop_polygon_radius_bounds():
