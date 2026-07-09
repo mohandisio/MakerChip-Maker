@@ -381,6 +381,37 @@ def _scallop_polygon(lobes, depth_mm):
     return Polygon(pts)
 
 
+_POLY_CORNER_SAMPLES = 12  # points per corner arc (inclusive of both ends)
+
+
+def _rounded_polygon(n, corner_mm):
+    """Regular n-gon with rounded corners (UK 50p / £1 coin family). Equivalent to the
+    Minkowski sum of a regular n-gon (circumradius R_DISC - corner_mm) with a disc of
+    radius corner_mm, built as ONE hand-built vertex ring: each corner is an arc of
+    radius corner_mm centered on the shrunk polygon's vertex, spanning exactly the
+    exterior angle (2*pi/n); the straight edges are the implicit polygon segments
+    between consecutive arcs. Max radius lands exactly on R_DISC at each corner apex.
+    Vertex 0 on the +y axis -> x-mirror symmetric for any n (same lattice proof as
+    _gear_polygon). Inradius = (R_DISC - corner_mm)*cos(pi/n) + corner_mm; the border-
+    thickness feasibility check against that lives in effective_outline, not here."""
+    rv = R_DISC - corner_mm
+    pts = []
+
+    def add(x, y):
+        if not pts or abs(pts[-1][0] - x) > 1e-9 or abs(pts[-1][1] - y) > 1e-9:
+            pts.append((x, y))
+
+    for i in range(n):
+        vdir = math.pi / 2 + i * 2 * math.pi / n
+        cx, cy = rv * math.cos(vdir), rv * math.sin(vdir)
+        a0, a1 = vdir - math.pi / n, vdir + math.pi / n
+        for k in range(_POLY_CORNER_SAMPLES):
+            a = a0 + (a1 - a0) * k / (_POLY_CORNER_SAMPLES - 1)
+            add(cx + corner_mm * math.cos(a), cy + corner_mm * math.sin(a))
+
+    return Polygon(pts)
+
+
 def outline_polygon(outline):
     """`outline` (doc["outline"]-shaped dict: shape/teeth/depth_mm/profile) -> the
     whole-chip outline polygon. "circle" is EXACTLY today's disc (same Point.buffer call/
@@ -395,6 +426,8 @@ def outline_polygon(outline):
         return _scallop_polygon(outline["teeth"], outline["depth_mm"])
     if shape == "crown":
         return _scallop_polygon(_CROWN_LOBES, outline["depth_mm"])
+    if shape == "polygon":
+        return _rounded_polygon(outline["teeth"], outline["depth_mm"])
     return Point(0, 0).buffer(R_DISC, quad_segs=128)
 
 

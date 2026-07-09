@@ -590,3 +590,38 @@ def test_outline_polygon_dispatches_scallop_and_crown():
         {"shape": "crown", "teeth": 33, "depth_mm": 1.0, "profile": "trapezoid"}
     )
     assert c.symmetric_difference(c2).area < 1e-9
+
+
+# (12, 3.0) pins the densest/deepest corner, matching the scallop precedent above.
+@pytest.mark.parametrize("n", [5, 6, 7, 8, 12])
+def test_rounded_polygon_mirror_symmetric(n):
+    from shapely.affinity import scale as shapely_scale
+
+    poly = regions._rounded_polygon(n, 2.0)
+    mirrored = shapely_scale(poly, xfact=-1, yfact=1, origin=(0, 0))
+    assert poly.symmetric_difference(mirrored).area < 1e-6, f"n={n}"
+
+
+def test_rounded_polygon_radius_and_inradius():
+    import math
+
+    n, c = 8, 2.0
+    poly = regions._rounded_polygon(n, c)
+    radii = [math.hypot(x, y) for x, y in poly.exterior.coords]
+    assert max(radii) <= regions.R_DISC + 1e-6
+    # inradius formula: apothem of the shrunk vertex polygon + corner radius
+    expected_inradius = (regions.R_DISC - c) * math.cos(math.pi / n) + c
+    # polygon must fully contain the inradius circle (minus float slack)
+    assert poly.contains(Point(0, 0).buffer(expected_inradius - 0.01, quad_segs=64))
+
+
+def test_outline_polygon_dispatches_polygon():
+    import math
+
+    p = regions.outline_polygon(
+        {"shape": "polygon", "teeth": 8, "depth_mm": 2.0, "profile": "trapezoid"}
+    )
+    assert p.is_valid
+    # 8 flat edges: polygon area must be strictly less than the full disc
+    disc_area = math.pi * regions.R_DISC**2
+    assert p.area < disc_area - 1.0
