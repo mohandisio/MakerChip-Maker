@@ -272,6 +272,46 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
   expanded view should support drag-to-rotate.
 
 **Stage 5 progress:**
+- **Batch 12 DONE** (commits `dacf4e9`..`89fc7f4`, 9 commits + review fixes; 301 tests
+  green, up from 296→301 across tasks; ruff clean; sweep 224/224 × 4 fresh-process
+  trials — implementer ×3 + controller ×1 independent; live-verified all shapes on port
+  5055 incl. gear-square export → 4 parts watertight): **outline silhouettes** from
+  archive/DECORATION_RESEARCH.md catalog A (A1/A2/A3/A5/A6; A7 dropped — converges with
+  scallop). Subagent-driven per plan
+  `~/.claude/plans/2026-07-08-outline-silhouettes.md`.
+  (1) **Schema**: OUTLINE_SHAPES += scallop/crown/polygon; OUTLINE_PROFILES =
+  (trapezoid, square, pointed); POLYGON_N_MAX=12; outline gains "profile" key
+  (normalize deep-fills, geometry_key hashes it).
+  (2) **Scallop** `_scallop_polygon(lobes, depth_mm)`: r(θ) = R−d/2+(d/2)cos(n(θ−π/2)),
+  sampled ring (16/lobe, 360 floor, count always EVEN so the sample grid itself is
+  mirror-symmetric); crown = fixed 21-flute preset (_CROWN_LOBES/_CROWN_DEPTH, DIN 6099).
+  (3) **Rounded polygon** `_rounded_polygon(corners, corner_mm)`: Minkowski-equivalent
+  hand ring — corner arcs (13 samples, ODD so the apex sample hits R_DISC exactly)
+  spanning the exterior angle, straight edges implicit. Inradius =
+  (R−c)cos(π/corners)+c.
+  (4) **Gear profiles**: _TOOTH_PROFILE_FRACS dict; square = (0.50,0.50) castellated
+  (radial flank edges); pointed = sawtooth w/ tip floored at NOZZLE arc-length; unknown
+  profile raises ValueError (never-500 defense, matches decoration-style precedent).
+  **PLAN BUG CAUGHT BY IMPLEMENTER**: square's area is SMALLER than trapezoid's (r²
+  convexity — straight-chord flanks retain near-full area; bigger valley removes more),
+  the plan asserted the opposite; test now pins the true direction. Trapezoid path
+  proven byte-identical via equals_exact(…, 0).
+  (5) **effective_outline generalized**: gear/scallop/crown share the depth-clamp+
+  circle-fallback repair (crown pins depth silently); polygon = inradius feasibility →
+  circle fallback, threshold message CEILED not rounded (round-to-nearest made the
+  advertised minimum fail when entered verbatim in 56% of combos — reviewer catch).
+  (6) **noncircular eps**: _decorate_annulus `gear=` flag → `noncircular=`;
+  border_geoms passes shape != "circle". Circle path provably untouched.
+  (7) **Route/UI**: outline_profile whitelisted (422 partial); the outline dict
+  assignment now carries profile forward (fixed drop-on-edit bug where every
+  teeth/depth edit silently reset profile); crown hides params; labels Sides/Corner mm
+  (polygon), Lobes (scallop); profile select gear-only.
+  (8) **Sweep**: 28 shape-combos (incl. deliberately-infeasible repair-path combos) ×
+  4 styles × 2 thicknesses = 224 bakes/trial, write→trimesh-reload watertight, 4×
+  224/224. Smoke tests guard `"Border" in summary["parts"]` (n_parts=summary["count"]
+  alone is self-referential — a dropped rim would pass).
+  Backlog spawned: floor (not round) the gear depth clamp (pre-existing batch-7 ≤0.005mm
+  overshoot vs the 0.05 margin — task chip filed).
 - **Batch 11 DONE** (`b2f8412`; 260 tests green, up from 258; ruff clean; live-verified
   every flow on port 5055): **wireframe styling sync + wireframe UX features** (user's
   Mockup/Makerchip Generator Wireframe.html — the real markup is inside its bundler
