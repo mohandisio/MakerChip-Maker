@@ -554,3 +554,36 @@ def test_no_double_transform_svg_uses_local_bake_uses_transformed():
     fg_ctx = next(r for r in ctx["regions"] if r["name"] == "fg")
     assert fg_ctx["d"] == svgrender.path_d(fg.local)
     assert fg_ctx["d"] != svgrender.path_d(fg.geom)
+
+
+@pytest.mark.parametrize("lobes", [6, 12, 21, 33, 40])
+def test_scallop_polygon_mirror_symmetric(lobes):
+    from shapely.affinity import scale as shapely_scale
+
+    poly = regions._scallop_polygon(lobes, 1.5)
+    mirrored = shapely_scale(poly, xfact=-1, yfact=1, origin=(0, 0))
+    assert poly.symmetric_difference(mirrored).area < 1e-6, f"lobes={lobes}"
+
+
+def test_scallop_polygon_radius_bounds():
+    import math
+
+    poly = regions._scallop_polygon(12, 2.0)
+    radii = [math.hypot(x, y) for x, y in poly.exterior.coords]
+    assert max(radii) <= regions.R_DISC + 1e-9
+    assert min(radii) >= regions.R_DISC - 2.0 - 1e-9
+
+
+def test_outline_polygon_dispatches_scallop_and_crown():
+    s = regions.outline_polygon(
+        {"shape": "scallop", "teeth": 12, "depth_mm": 1.5, "profile": "trapezoid"}
+    )
+    c = regions.outline_polygon(
+        {"shape": "crown", "teeth": 12, "depth_mm": 1.0, "profile": "trapezoid"}
+    )
+    assert s.is_valid and c.is_valid
+    # crown ignores teeth: it is a fixed 21-flute scallop preset
+    c2 = regions.outline_polygon(
+        {"shape": "crown", "teeth": 33, "depth_mm": 1.0, "profile": "trapezoid"}
+    )
+    assert c.symmetric_difference(c2).area < 1e-9

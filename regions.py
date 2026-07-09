@@ -357,13 +357,44 @@ def _gear_polygon(teeth, depth_mm):
     return Polygon(pts)
 
 
+# Scallop sampling density: per-lobe count keeps small lobes smooth; the 360 floor keeps
+# a 6-lobe outline as dense as the disc's own buffer(quad_segs=128) boundary. Total count
+# is always EVEN (both operands are), which makes the sample grid itself symmetric under
+# theta -> pi - theta — the vertex-level x-mirror match the lattice proof needs.
+_SCALLOP_SAMPLES_PER_LOBE = 16
+_CROWN_LOBES = 21  # crown cork flute count (DIN 6099) — the bottle-cap preset
+_CROWN_DEPTH = 1.0  # consumed by effective_outline (Task 5), not here — outline_polygon stays pure
+
+
+def _scallop_polygon(lobes, depth_mm):
+    """Wavy scalloped-coin outline: r(theta) = R - d/2 + (d/2)*cos(lobes*(theta - pi/2)).
+    ONE sampled vertex ring, no boolean ops (same anti-sliver design as _gear_polygon).
+    Lobe 0 peaks on the +y axis (the theta - pi/2 shift): the same lattice-reflection
+    proof as _gear_polygon makes the ring x-mirror symmetric for ANY lobe count, keeping
+    the unmirrored full-height Border column aligned with face B's mirrored ink."""
+    n_pts = max(360, lobes * _SCALLOP_SAMPLES_PER_LOBE)
+    pts = []
+    for k in range(n_pts):
+        theta = 2 * math.pi * k / n_pts
+        r = R_DISC - depth_mm / 2 + (depth_mm / 2) * math.cos(lobes * (theta - math.pi / 2))
+        pts.append((r * math.cos(theta), r * math.sin(theta)))
+    return Polygon(pts)
+
+
 def outline_polygon(outline):
-    """`outline` (doc["outline"]-shaped dict: shape/teeth/depth_mm) -> the whole-chip
-    outline polygon. "circle" is EXACTLY today's disc (same Point.buffer call/params as
-    chip.disc(), which this does not import — chip.py stays untouched per Stage 5 batch 7
-    scope). Pure: no thickness-aware repair (that's effective_outline's job below)."""
-    if outline["shape"] == "gear":
+    """`outline` (doc["outline"]-shaped dict: shape/teeth/depth_mm/profile) -> the
+    whole-chip outline polygon. "circle" is EXACTLY today's disc (same Point.buffer call/
+    params as chip.disc(), which this does not import — chip.py stays untouched per Stage
+    5 batch 7 scope). Pure: no thickness-aware repair (that's effective_outline's job
+    below); crown passes depth_mm straight through (effective_outline pins it to
+    _CROWN_DEPTH)."""
+    shape = outline["shape"]
+    if shape == "gear":
         return _gear_polygon(outline["teeth"], outline["depth_mm"])
+    if shape == "scallop":
+        return _scallop_polygon(outline["teeth"], outline["depth_mm"])
+    if shape == "crown":
+        return _scallop_polygon(_CROWN_LOBES, outline["depth_mm"])
     return Point(0, 0).buffer(R_DISC, quad_segs=128)
 
 
