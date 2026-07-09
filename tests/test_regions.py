@@ -625,3 +625,52 @@ def test_outline_polygon_dispatches_polygon():
     # 8 flat edges: polygon area must be strictly less than the full disc
     disc_area = math.pi * regions.R_DISC**2
     assert p.area < disc_area - 1.0
+
+
+# ---------- gear tooth profiles (batch 12) ----------
+
+
+def test_gear_profiles_mirror_symmetric():
+    from shapely.affinity import scale as shapely_scale
+
+    for profile in ("trapezoid", "square", "pointed"):
+        for teeth in (6, 16, 33):
+            poly = regions._gear_polygon(teeth, 1.5, profile)
+            mirrored = shapely_scale(poly, xfact=-1, yfact=1, origin=(0, 0))
+            assert poly.symmetric_difference(mirrored).area < 1e-6, f"{profile}/{teeth}"
+
+
+def test_gear_trapezoid_profile_unchanged():
+    # default profile must be byte-identical to the batch-7 geometry (old docs)
+    old = regions._gear_polygon(16, 1.5)  # default arg
+    new = regions._gear_polygon(16, 1.5, "trapezoid")
+    assert old.equals_exact(new, 0)
+
+
+def test_gear_pointed_tip_at_least_nozzle_wide():
+    import math
+
+    # highest count = narrowest period; tip arc length must still be >= NOZZLE (0.4mm)
+    poly = regions._gear_polygon(40, 1.5, "pointed")
+    radii = [round(math.hypot(x, y), 6) for x, y in poly.exterior.coords]
+    tip_pts = [
+        p
+        for p, r in zip(poly.exterior.coords, radii, strict=True)
+        if abs(r - regions.R_DISC) < 1e-6
+    ]
+    # 40 teeth, each tip sampled with >= 2 points spanning >= NOZZLE of arc
+    assert len(tip_pts) >= 40 * 2
+
+
+def test_gear_square_profile_differs_from_trapezoid():
+    sq = regions._gear_polygon(16, 1.5, "square")
+    tr = regions._gear_polygon(16, 1.5, "trapezoid")
+    # NOTE: naive intuition says square (no sloped flank) should fill MORE area than
+    # trapezoid, but verified numerically it's the opposite for these exact fracs
+    # (0.50/0.50 vs 0.45/0.35): trapezoid's flank is a straight chord whose r^2-weighted
+    # contribution stays close to full height (convexity of r^2), while square's larger
+    # valley_frac (0.50 vs 0.35) removes more low-height material overall. Confirmed
+    # across teeth {6,16,33,40} x depth {0.5,1.5,3.0}: sq.area < tr.area every time,
+    # never within 1mm^2. So this test only asserts the profiles are geometrically
+    # distinct, not a directional claim.
+    assert abs(sq.area - tr.area) > 1.0

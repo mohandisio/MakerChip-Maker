@@ -300,16 +300,21 @@ def _decorate_annulus(annulus, style, count, r_outer, r_inner, gear=False):
     return border, accent
 
 
-# Trapezoid gear-tooth proportions, as a fraction of one tooth's angular period
-# (2*pi/teeth): tip arc + valley arc + 2 equal flanks must sum to 1.0. Values are a
-# visual call (poker-chip-style teeth, not a mechanical gear spec) — kept as named
-# constants so the ratio is documented once, not buried in the vertex-walk arithmetic.
-_TOOTH_TIP_FRAC = 0.45
-_TOOTH_VALLEY_FRAC = 0.35
+# Tooth proportions per profile, as fractions of one tooth's angular period (2*pi/teeth):
+# (tip, valley); flanks split the remainder equally. Values are a visual call
+# (poker-chip-style teeth, not a mechanical gear spec) — kept as named constants so the
+# ratio is documented once, not buried in the vertex-walk arithmetic. trapezoid = the
+# original batch-7 tooth. square = castellated battlements: tip+valley fill the whole
+# period, flanks collapse to vertical radial edges (the implicit segment between a tip
+# arc's end and the valley arc's start at the SAME angle is a radial line — the add()
+# dedup keeps the ring valid). pointed = sawtooth/sunburst: tip narrows toward a point but
+# is floored at the nozzle width so the printed tip physically exists (validate.NOZZLE
+# arc-length at R_DISC) — handled separately below since it isn't a fixed fraction.
+_TOOTH_PROFILE_FRACS = {"trapezoid": (0.45, 0.35), "square": (0.50, 0.50)}
 _TOOTH_ARC_SAMPLES = 6  # points sampled along each tip/valley arc (inclusive of both ends)
 
 
-def _gear_polygon(teeth, depth_mm):
+def _gear_polygon(teeth, depth_mm, profile="trapezoid"):
     """Parametric gear-tooth outline: ONE hand-built vertex ring walked around the full
     circle, no boolean ops at all. This is the anti-sliver design (contrast with
     _decorate_annulus above): batch 6's slivers came from intersecting a decoration
@@ -330,11 +335,20 @@ def _gear_polygon(teeth, depth_mm):
     j = teeth-i, since teeth*period = 2*pi). Each tooth's own trapezoid is symmetric
     about its center by construction, so the WHOLE polygon ends up symmetric under
     x-mirror — A-ink, mirrored-B-ink, and the unmirrored base outline all coincide
-    exactly. See test_gear_polygon_mirror_symmetric (regions tests)."""
+    exactly. See test_gear_polygon_mirror_symmetric (regions tests).
+
+    `profile` (batch 12) selects the tooth shape: trapezoid (original), square
+    (castellated), pointed (sawtooth, tip floored at nozzle width). All profiles keep
+    tooth 0 centered on +y, so the mirror-lattice proof above applies unchanged."""
     r_outer, r_inner = R_DISC, R_DISC - depth_mm
     period = 2 * math.pi / teeth
-    tip_w = _TOOTH_TIP_FRAC * period
-    valley_w = _TOOTH_VALLEY_FRAC * period
+    if profile == "pointed":
+        tip_w = max(validate.NOZZLE / R_DISC, 0.05 * period)  # arc length >= nozzle
+        valley_w = 0.35 * period
+    else:
+        tip_frac, valley_frac = _TOOTH_PROFILE_FRACS[profile]
+        tip_w = tip_frac * period
+        valley_w = valley_frac * period
 
     pts = []
 
@@ -425,7 +439,9 @@ def outline_polygon(outline):
     _CROWN_DEPTH)."""
     shape = outline["shape"]
     if shape == "gear":
-        return _gear_polygon(outline["teeth"], outline["depth_mm"])
+        return _gear_polygon(
+            outline["teeth"], outline["depth_mm"], outline.get("profile", "trapezoid")
+        )
     if shape == "scallop":
         return _scallop_polygon(outline["teeth"], outline["depth_mm"])
     if shape == "crown":
