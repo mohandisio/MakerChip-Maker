@@ -452,6 +452,44 @@ def test_gear_teeth_in_border_base_stays_within_content_circle(tmp_path):
     assert max(abs(minx), abs(miny), abs(maxx), abs(maxy)) <= content_r + 1e-2
 
 
+# ---------- new outline shapes + gear profiles (Stage 5 batch 12) ----------
+
+
+@pytest.mark.parametrize(
+    "shape,teeth,depth",
+    [
+        ("scallop", 12, 1.0),
+        ("crown", 16, 1.0),
+        ("polygon", 8, 2.0),
+    ],
+)
+def test_new_outline_shapes_bake_watertight(tmp_path, shape, teeth, depth):
+    doc = document.normalize(document.new_doc())
+    doc["outline"] = {"shape": shape, "teeth": teeth, "depth_mm": depth, "profile": "trapezoid"}
+    doc["border"]["thickness_mm"] = 2.5
+
+    out = str(tmp_path / "chip.3mf")
+    summary = bake.bake_chip(doc, out)
+    assert chip.verify(out, n_parts=summary["count"])
+
+    parts = _load_parts(out)
+    assert all(m.is_watertight for m in parts.values())
+
+
+@pytest.mark.parametrize("profile", ["square", "pointed"])
+def test_gear_profiles_bake_watertight(tmp_path, profile):
+    doc = document.normalize(document.new_doc())
+    doc["outline"] = {"shape": "gear", "teeth": 16, "depth_mm": 1.5, "profile": profile}
+    doc["border"]["thickness_mm"] = 2.5
+
+    out = str(tmp_path / "chip.3mf")
+    summary = bake.bake_chip(doc, out)
+    assert chip.verify(out, n_parts=summary["count"])
+
+    parts = _load_parts(out)
+    assert all(m.is_watertight for m in parts.values())
+
+
 # ---------- build_parts seam (Stage 5 batch 5) ----------
 
 
