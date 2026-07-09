@@ -182,6 +182,30 @@ def _dash_wedges(count, r_outer):
     return _spot_wedges(count, r_outer, 0.5)
 
 
+# 312-style cluster proportions (research: "4 clusters of 3 thin lines"): per cluster,
+# stripes and gaps as fractions of that cluster's period. Stripe angular width is floored
+# so its arc length at R_DISC clears the nozzle — thin rings print, they don't vanish.
+_STRIPES_PER_CLUSTER = 3
+_STRIPE_DUTY = 0.06  # each stripe, as fraction of the cluster period
+_STRIPE_GAP = 0.05  # gap between stripes within a cluster, same units
+
+
+def _stripe_wedges(count, r_outer):
+    """`count` clusters of _STRIPES_PER_CLUSTER thin wedges each, cluster centered on its
+    period center (so the +y _PHASE lattice keeps the batch-8 mirror alignment)."""
+    period = 2 * math.pi / count
+    stripe_w = max(_STRIPE_DUTY * period, validate.NOZZLE / r_outer)
+    gap_w = _STRIPE_GAP * period
+    block_w = _STRIPES_PER_CLUSTER * stripe_w + (_STRIPES_PER_CLUSTER - 1) * gap_w
+    out = []
+    for i in range(count):
+        block_start = _PHASE + i * period + (period - block_w) / 2
+        for s in range(_STRIPES_PER_CLUSTER):
+            a0 = block_start + s * (stripe_w + gap_w)
+            out.append(_wedge(r_outer, a0, a0 + stripe_w))
+    return out
+
+
 def _dots(count, r_outer, r_inner):
     """`count` circles centered on the annulus midline, evenly spaced. Radius = 0.35 *
     ring width, floored at the nozzle width so dots stay printable (validate.NOZZLE)."""
@@ -267,11 +291,11 @@ def _decorate_annulus(annulus, style, count, r_outer, r_inner, noncircular=False
         elements = _sunburst_triangles(count, r_outer, r_inner)
     elif style == "spots":
         elements = _spot_wedges(count, r_outer, _SPOT_DUTY)
-    # temporary batch-13 stubs — each is replaced by its real branch in later tasks;
-    # aliased to watertight-proven primitives so the whitelist+dispatch land atomically
-    # (routes accept a style the instant it's in DECORATION_STYLES).
     elif style == "stripes":
-        elements = _dash_wedges(count, r_outer)
+        elements = _stripe_wedges(count, r_outer)
+    # temporary batch-13 stubs — replaced in Tasks 4-5 (pinstripe, double_dots);
+    # aliased to a watertight-proven primitive so the whitelist+dispatch land atomically
+    # (routes accept a style the instant it's in DECORATION_STYLES).
     elif style in ("pinstripe", "double_dots"):
         elements = _dots(count, r_outer, r_inner)
     else:

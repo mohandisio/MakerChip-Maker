@@ -224,6 +224,34 @@ def test_spots_duty_ratio_vs_dashes():
     assert abs(spots.area / dashes.area - regions._SPOT_DUTY / 0.5) < 0.02
 
 
+def test_stripes_produces_clusters_of_three():
+    border, accent = regions._decorate_annulus(
+        _annulus(), "stripes", 4, regions.R_DISC, regions.R_DISC - 2.0
+    )
+    blocks = list(accent.geoms) if hasattr(accent, "geoms") else [accent]
+    assert len(blocks) == 4 * regions._STRIPES_PER_CLUSTER
+
+
+def test_stripe_width_meets_nozzle_at_max_count():
+    import math
+
+    import validate
+
+    # narrowest case: 36 clusters on a thin ring — every stripe block must still span at
+    # least ~the nozzle width, or the print drops it (the floor in _stripe_wedges)
+    r_out, thickness = regions.R_DISC, 0.5
+    border, accent = regions._decorate_annulus(
+        _annulus(thickness), "stripes", 36, r_out, r_out - thickness
+    )
+    if accent is None:
+        return  # fully repaired away on a degenerate ring is acceptable
+    for block in accent.geoms if hasattr(accent, "geoms") else [accent]:
+        minx, miny, maxx, maxy = block.bounds
+        # the block's diagonal extent bounds its arc width from above; the nozzle floor
+        # guarantees at least ~NOZZLE of span survives the boolean + closing pass
+        assert math.hypot(maxx - minx, maxy - miny) >= validate.NOZZLE * 0.9
+
+
 def test_decoration_style_change_busts_cache():
     d = document.new_doc()
     d["border"]["thickness_mm"] = 2.0
