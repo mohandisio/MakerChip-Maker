@@ -31,11 +31,20 @@ DECORATION_STYLES = ("solid", "dashes", "dots", "dash_dot", "inner_dash", "sunbu
 DECORATION_COUNT_MIN, DECORATION_COUNT_MAX = 4, 36
 
 # Outline (Stage 5 batch 7): whole-chip silhouette, not per-face — "circle" is today's
-# 40mm disc unchanged; "gear" carves trapezoid teeth into the border ring (regions.py
+# 40mm disc unchanged; "gear" carves teeth into the border ring (regions.py
 # outline_polygon). teeth/depth_mm are route-clamped [TEETH_MIN,MAX]/[DEPTH_MIN,MAX].
-OUTLINE_SHAPES = ("circle", "gear")
+# scallop/crown/polygon (batch 12) are additional whole-chip silhouettes; geometry lands
+# in a later task, this is schema groundwork only.
+OUTLINE_SHAPES = ("circle", "gear", "scallop", "crown", "polygon")
+# gear tooth profile (batch 12): trapezoid = original batch-7 tooth; square = castellated
+# (vertical flanks); pointed = sawtooth (tip width floored at the nozzle, see regions.py).
+OUTLINE_PROFILES = ("trapezoid", "square", "pointed")
 TEETH_MIN, TEETH_MAX = 6, 40
 DEPTH_MIN, DEPTH_MAX = 0.5, 3.0
+# rounded polygon side count (A3): n<5 physically needs >8mm border (inradius table in
+# archive/DECORATION_RESEARCH.md); the route clamps teeth to [TEETH_MIN,TEETH_MAX] so the
+# effective floor is 6; POLYGON_N_MAX caps where the shape stops reading as a polygon.
+POLYGON_N_MAX = 12
 
 
 def _default_face():
@@ -59,7 +68,7 @@ def new_doc():
             "thickness_mm": 0.0,
             "decoration": {"style": "solid", "count": 12, "accent_slot": 1},
         },
-        "outline": {"shape": "circle", "teeth": 16, "depth_mm": 1.5},
+        "outline": {"shape": "circle", "teeth": 16, "depth_mm": 1.5, "profile": "trapezoid"},
         "heights": {"a": 0.6, "b": 0.6},
         "faces": {"a": _default_face(), "b": _default_face()},
     }
@@ -226,6 +235,7 @@ def geometry_key(doc, face):
         "outline_shape": outline["shape"],
         "outline_teeth": outline["teeth"],
         "outline_depth_mm": outline["depth_mm"],
+        "outline_profile": outline["profile"],
     }
     canonical = json.dumps(payload, sort_keys=True)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

@@ -914,7 +914,12 @@ def test_general_outline_fields_persist_and_oob_canvas(client, store):
         },
     )
     assert r.status_code == 200
-    assert store.get_chip(cid)["outline"] == {"shape": "gear", "teeth": 20, "depth_mm": 1.2}
+    assert store.get_chip(cid)["outline"] == {
+        "shape": "gear",
+        "teeth": 20,
+        "depth_mm": 1.2,
+        "profile": "trapezoid",
+    }
     body = r.get_data(as_text=True)
     assert 'id="canvas-wrap"' in body
 

@@ -315,21 +315,59 @@ def test_geometry_key_stable_across_accent_slot_change():
 
 def test_new_doc_has_circle_outline_default():
     doc = document.new_doc()
-    assert doc["outline"] == {"shape": "circle", "teeth": 16, "depth_mm": 1.5}
+    assert doc["outline"] == {
+        "shape": "circle",
+        "teeth": 16,
+        "depth_mm": 1.5,
+        "profile": "trapezoid",
+    }
 
 
 def test_normalize_fills_outline_on_old_doc():
     old = document.new_doc()
     del old["outline"]  # simulate a pre-batch-7 saved doc
     doc = document.normalize(old)
-    assert doc["outline"] == {"shape": "circle", "teeth": 16, "depth_mm": 1.5}
+    assert doc["outline"] == {
+        "shape": "circle",
+        "teeth": 16,
+        "depth_mm": 1.5,
+        "profile": "trapezoid",
+    }
 
 
 def test_normalize_deep_fills_partial_outline():
     old = document.new_doc()
-    old["outline"] = {"shape": "gear"}  # partial — teeth/depth_mm missing
+    old["outline"] = {"shape": "gear"}  # partial — teeth/depth_mm/profile missing
     doc = document.normalize(old)
-    assert doc["outline"] == {"shape": "gear", "teeth": 16, "depth_mm": 1.5}
+    assert doc["outline"] == {
+        "shape": "gear",
+        "teeth": 16,
+        "depth_mm": 1.5,
+        "profile": "trapezoid",
+    }
+
+
+def test_outline_shapes_include_new_silhouettes():
+    for shape in ("circle", "gear", "scallop", "crown", "polygon"):
+        assert shape in document.OUTLINE_SHAPES
+    assert document.OUTLINE_PROFILES == ("trapezoid", "square", "pointed")
+
+
+def test_normalize_deep_fills_outline_profile():
+    # old doc predating batch 12: outline exists but has no "profile"
+    doc = document.new_doc()
+    del doc["outline"]["profile"]
+    out = document.normalize(doc)
+    assert out["outline"]["profile"] == "trapezoid"
+
+
+def test_geometry_key_includes_outline_profile():
+    doc = document.normalize(document.new_doc())
+    doc["outline"]["shape"] = "gear"
+    k1 = document.geometry_key(doc, "a")
+    doc["outline"]["profile"] = "square"
+    k2 = document.geometry_key(doc, "a")
+    assert k1 != k2
 
 
 @pytest.mark.parametrize(
