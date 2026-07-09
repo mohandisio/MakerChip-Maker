@@ -245,6 +245,34 @@ def _sunburst_triangles(count, r_outer, r_inner):
     return out
 
 
+# Pinstripe band: accent ring occupies the middle 30% of the border ring's width. The
+# band width is floored at the nozzle so a hairline border still prints its stripe.
+_PINSTRIPE_LO, _PINSTRIPE_HI = 0.35, 0.65
+# keep the band's edges strictly inside the annulus (never coincident with r_outer/
+# r_inner) — a band edge landing exactly on the annulus boundary is a concentric-circle
+# tangency, not a transversal crossing, and while intersection of identical radii is
+# mathematically exact, the snap/simplify/closing-buffer pipeline downstream assumes a
+# real 2D overlap to work with; staying a hair inside sidesteps the question entirely.
+_PINSTRIPE_MARGIN = 0.02
+
+
+def _pinstripe_ring(r_outer, r_inner):
+    """One concentric accent ring on the annulus midline. Lowest sliver risk of any
+    style: concentric circles never cross the annulus boundary transversally — there is
+    no crossing at all (research B3). Count does not apply."""
+    ring_w = r_outer - r_inner
+    lo = r_inner + _PINSTRIPE_LO * ring_w
+    hi = r_inner + _PINSTRIPE_HI * ring_w
+    if hi - lo < validate.NOZZLE:
+        mid = (lo + hi) / 2
+        lo, hi = mid - validate.NOZZLE / 2, mid + validate.NOZZLE / 2
+    lo = max(lo, r_inner + _PINSTRIPE_MARGIN)
+    hi = min(hi, r_outer - _PINSTRIPE_MARGIN)
+    outer = Point(0, 0).buffer(hi, quad_segs=128)
+    inner = Point(0, 0).buffer(lo, quad_segs=128)
+    return [outer.difference(inner)]
+
+
 def _decorate_annulus(annulus, style, count, r_outer, r_inner, noncircular=False):
     """(border_geom, accent_geom) for a decorated border ring. `annulus` = the full
     border ring polygon (outline minus content_area); r_outer/r_inner are its radii (for
@@ -293,10 +321,12 @@ def _decorate_annulus(annulus, style, count, r_outer, r_inner, noncircular=False
         elements = _spot_wedges(count, r_outer, _SPOT_DUTY)
     elif style == "stripes":
         elements = _stripe_wedges(count, r_outer)
-    # temporary batch-13 stubs — replaced in Tasks 4-5 (pinstripe, double_dots);
-    # aliased to a watertight-proven primitive so the whitelist+dispatch land atomically
-    # (routes accept a style the instant it's in DECORATION_STYLES).
-    elif style in ("pinstripe", "double_dots"):
+    elif style == "pinstripe":
+        elements = _pinstripe_ring(r_outer, r_inner)
+    # temporary batch-13 stub — replaced in Task 5 (double_dots); aliased to a
+    # watertight-proven primitive so the whitelist+dispatch land atomically (routes
+    # accept a style the instant it's in DECORATION_STYLES).
+    elif style == "double_dots":
         elements = _dots(count, r_outer, r_inner)
     else:
         raise ValueError(f"unknown border decoration style {style!r}")

@@ -252,6 +252,24 @@ def test_stripe_width_meets_nozzle_at_max_count():
         assert math.hypot(maxx - minx, maxy - miny) >= validate.NOZZLE * 0.9
 
 
+def test_pinstripe_accent_is_single_concentric_ring():
+    border, accent = regions._decorate_annulus(
+        _annulus(), "pinstripe", 12, regions.R_DISC, regions.R_DISC - 2.0
+    )
+    # one ring polygon with one hole — count is irrelevant to this style
+    assert accent.geom_type == "Polygon" and len(accent.interiors) == 1
+
+
+def test_pinstripe_ignores_count():
+    a1 = regions._decorate_annulus(
+        _annulus(), "pinstripe", 4, regions.R_DISC, regions.R_DISC - 2.0
+    )[1]
+    a2 = regions._decorate_annulus(
+        _annulus(), "pinstripe", 36, regions.R_DISC, regions.R_DISC - 2.0
+    )[1]
+    assert a1.symmetric_difference(a2).area < 1e-9
+
+
 def test_decoration_style_change_busts_cache():
     d = document.new_doc()
     d["border"]["thickness_mm"] = 2.0
