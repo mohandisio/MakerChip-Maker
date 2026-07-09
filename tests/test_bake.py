@@ -471,6 +471,9 @@ def test_new_outline_shapes_bake_watertight(tmp_path, shape, teeth, depth):
     out = str(tmp_path / "chip.3mf")
     summary = bake.bake_chip(doc, out)
     assert chip.verify(out, n_parts=summary["count"])
+    # thickness > 0 must yield a real Border part — n_parts=summary["count"] alone is
+    # self-referential and would still pass if the outline silently dropped the rim.
+    assert "Border" in summary["parts"]
 
     parts = _load_parts(out)
     assert all(m.is_watertight for m in parts.values())
@@ -485,6 +488,7 @@ def test_gear_profiles_bake_watertight(tmp_path, profile):
     out = str(tmp_path / "chip.3mf")
     summary = bake.bake_chip(doc, out)
     assert chip.verify(out, n_parts=summary["count"])
+    assert "Border" in summary["parts"]  # same dropped-rim guard as the shapes test above
 
     parts = _load_parts(out)
     assert all(m.is_watertight for m in parts.values())
