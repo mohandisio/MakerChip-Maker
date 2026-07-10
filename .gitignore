@@ -13,6 +13,7 @@ makerchips.db
 archive/
 
 # tooling / local
+.DS_Store
 .claude/
 .ruff_cache/
 .pytest_cache/
