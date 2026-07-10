@@ -272,6 +272,39 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
   expanded view should support drag-to-rotate.
 
 **Stage 5 progress:**
+- **Batch 13 DONE** (commits `136e35e`..`a68b8f2`, 8 commits; 320 tests green, up from
+  303; ruff clean; sweep 480/480 × 4 fresh-process trials — implementer ×3 + reviewer
+  ×1; live-verified all 4 styles + double_dots-on-gear export → 5 parts watertight):
+  **spot-family border decorations** from archive/DECORATION_RESEARCH.md catalog B
+  (B1/B2/B3/B8). Subagent-driven per
+  `~/.claude/plans/2026-07-08-border-spot-decorations.md`.
+  (1) **Zero schema keys added**: DECORATION_STYLES 6→10 is the whole schema change —
+  routes/template/geometry_key pick styles up from the tuple. Whitelist+dispatch landed
+  atomically via temporary safe-primitive stubs (main never had a route-accepted style
+  the geometry couldn't build).
+  (2) **spots** (B1): `_spot_wedges(count, r_outer, duty)` generalized primitive,
+  `_SPOT_DUTY=0.30`; `_dash_wedges` re-expressed as duty=0.5 alias — proven
+  BIT-identical (0.5·period ≡ period/2 in IEEE754; stash-compared areas byte-equal).
+  (3) **stripes** (B2, "312"): count clusters × 3 stripes, duty 0.06/gap 0.05 of the
+  cluster period, stripe width floored at NOZZLE arc-length; block_w < period verified
+  for every count in [4,36] (no cluster overlap).
+  (4) **pinstripe** (B3): one concentric band, middle 30% of ring width, nozzle-floored.
+  **REAL BUG CAUGHT BY THE EDGE-CASE CHECK**: at thickness exactly 0.4 the floored band
+  lands EXACTLY on both annulus boundaries (concentric tangency) → non-watertight after
+  float32 reload, reproduced empirically; fixed with `_PINSTRIPE_MARGIN=0.02` clamp
+  (same degenerate-contact class as sunburst's apex margin).
+  (5) **double_dots** (B8): rows at 30%/70% ring width, half-period stagger, radius
+  0.22×ring_w floored at NOZZLE; stagger keeps cross-row nearest-dot distance >> 2r
+  (the naive radial-only overlap analysis was wrong — verified geometrically).
+  (6) **Sweep**: 4 styles × counts {4,5,8,13,36} × thicknesses {0.5,1.5,4.0,7.9} ×
+  outlines {circle,gear,scallop} × accent_slots {1,3 shared-slot axis} = 480/trial.
+  Committed tripwires: spot-family bake test (Border+BorderAccent presence + watertight)
+  + gear×stripes / scallop×double_dots added to the batch-12 decorated-outlines test
+  (noncircular-eps interaction was previously sweep-only for new styles).
+  **Pre-existing bug found by review, NOT batch-13's (task chip filed)**: QR-content
+  face + border thickness exactly 0.4 bakes a non-watertight A_slot1 — reproduced
+  identically at pre-batch commit 349ce55; same exact-tangency class as the pinstripe
+  fix.
 - **Batch 12 DONE** (commits `dacf4e9`..`89fc7f4`, 9 commits + review fixes; 301 tests
   green, up from 296→301 across tasks; ruff clean; sweep 224/224 × 4 fresh-process
   trials — implementer ×3 + controller ×1 independent; live-verified all shapes on port
