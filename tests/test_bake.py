@@ -518,6 +518,20 @@ def test_decorated_new_outlines_bake_watertight(tmp_path, shape, style):
     assert all(m.is_watertight for m in parts.values())
 
 
+@pytest.mark.parametrize("style", ["spots", "stripes", "pinstripe", "double_dots"])
+def test_spot_family_bakes_watertight(tmp_path, style):
+    doc = document.normalize(document.new_doc())
+    doc["border"]["thickness_mm"] = 2.0
+    doc["border"]["decoration"] = {"style": style, "count": 8, "accent_slot": 1}
+    out = str(tmp_path / "chip.3mf")
+    summary = bake.bake_chip(doc, out)
+    assert chip.verify(out, n_parts=summary["count"])
+    assert "Border" in summary["parts"]
+    assert "BorderAccent" in summary["parts"]
+    parts = _load_parts(out)
+    assert all(m.is_watertight for m in parts.values())
+
+
 # ---------- build_parts seam (Stage 5 batch 5) ----------
 
 

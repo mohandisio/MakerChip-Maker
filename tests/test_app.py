@@ -1294,3 +1294,41 @@ def test_mesh_json_bake_failure_422(client, store, monkeypatch):
     r = client.get(f"/chip/{cid}/mesh.json")
     assert r.status_code == 422
     assert "A_slot0" in r.get_json()["error"]
+
+
+def test_general_accepts_new_decoration_styles(client, store):
+    cid = _new_chip_id(store)
+    for style in ("spots", "stripes", "pinstripe", "double_dots"):
+        r = client.post(
+            f"/chip/{cid}/general",
+            data={
+                "border_thickness": "2.0",
+                "border_slot": "0",
+                "decoration_style": style,
+                "decoration_count": "8",
+                "accent_slot": "1",
+                "face": "a",
+            },
+        )
+        assert r.status_code == 200, style
+        assert store.get_chip(cid)["border"]["decoration"]["style"] == style
+
+
+def test_new_decoration_recolor_is_cache_hit(client, store):
+    # accent recolor must NOT regenerate geometry (accent_slot excluded from geometry_key)
+    cid = _new_chip_id(store)
+    client.post(
+        f"/chip/{cid}/general",
+        data={
+            "decoration_style": "spots",
+            "decoration_count": "4",
+            "accent_slot": "1",
+            "face": "a",
+            "border_thickness": "2.0",
+            "border_slot": "0",
+        },
+    )
+    doc = store.get_chip(cid)
+    k1 = document.geometry_key(doc, "a")
+    doc["border"]["decoration"]["accent_slot"] = 2
+    assert document.geometry_key(doc, "a") == k1
