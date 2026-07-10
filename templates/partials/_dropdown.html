@@ -1,0 +1,49 @@
+{# Shared custom dropdown macros (ui-fixes): a <details> menu replacing native <select>,
+   whose option list can't be styled (macOS renders the OS popup). A hidden input carries
+   the real form field; canvas.js's .dd-option delegate writes the pick and fires a
+   bubbling change, so forms with hx-trigger="change" post exactly as with a native
+   select, and Apply-button flows (hx-include) serialize the hidden input the same way.
+   All dropdowns share one <details name="dd"> group, so opening one closes the rest;
+   canvas.js adds outside-click/Escape dismissal. Class is "dd", NOT "dropdown" — Pico
+   ships its own details.dropdown component whose higher-specificity rules (second
+   chevron, its summary chrome) hijack that class name. NEVER wrap a dropdown in a
+   <label>: label click-forwarding would activate the first (hidden) option button — use
+   <div class="stack-field dd-field"><span class="field-label">…</span> around it. #}
+
+{% macro dropdown(field, selected, options) %}
+<details class="dd" name="dd">
+  <summary>
+    <span class="dd-label">{{ selected }}</span>
+    <span class="dd-chevron"></span>
+  </summary>
+  <div class="dd-menu">
+    {% for value in options %}
+    <button type="button"
+            class="dd-option{{ ' selected' if value|string == selected|string }}"
+            data-dd-field="{{ field }}" data-dd-value="{{ value }}">{{ value }}</button>
+    {% endfor %}
+  </div>
+</details>
+<input type="hidden" name="{{ field }}" value="{{ selected }}" />
+{% endmacro %}
+
+{% macro color_dropdown(field, selected, palette) %}
+<details class="dd" name="dd">
+  <summary>
+    <span class="select-swatch" style="background: {{ palette[selected] }}"></span>
+    <span class="dd-label">slot {{ selected }} &middot;
+      {{ color_name(palette[selected]) or palette[selected] }}</span>
+    <span class="dd-chevron"></span>
+  </summary>
+  <div class="dd-menu">
+    {% for hex in palette %}
+    <button type="button" class="dd-option{{ ' selected' if loop.index0 == selected }}"
+            data-dd-field="{{ field }}" data-dd-value="{{ loop.index0 }}">
+      <span class="select-swatch" style="background: {{ hex }}"></span>
+      slot {{ loop.index0 }} &middot; {{ color_name(hex) or hex }}
+    </button>
+    {% endfor %}
+  </div>
+</details>
+<input type="hidden" name="{{ field }}" value="{{ selected }}" />
+{% endmacro %}

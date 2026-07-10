@@ -2,6 +2,8 @@
    base_slot. Each control group posts only its own fields to the route(s) below — the
    /general route only touches keys present in the submitted form, so e.g. editing heights
    never clobbers name/border and vice versa. #}
+
+{% from "partials/_dropdown.html" import dropdown, color_dropdown %}
 <article class="tab-general">
   <header>General</header>
 
@@ -16,7 +18,7 @@
   <fieldset class="palette-fieldset">
     <legend>Filament palette
       <span class="palette-meta">{{ doc.palette|length }}/{{ PALETTE_MAX }} &middot; AMS order</span>
-      <button type="button" data-palette-collapse title="Toggle compact view">&#9662;</button>
+      <button type="button" data-palette-collapse title="Toggle compact view"></button>
     </legend>
     <div class="palette-editor" id="palette-editor">
       {% for hex in doc.palette %}
@@ -82,37 +84,21 @@
                  value="{{ doc.border.thickness_mm }}" data-pair="border-thickness" />
         </span>
       </label>
-      <label>Border color
-        <select name="border_slot">
-          {% for hex in doc.palette %}
-          <option value="{{ loop.index0 }}" {{ 'selected' if loop.index0 == doc.border.slot }}>
-            slot {{ loop.index0 }} &middot; {{ color_name(hex) or hex }}
-          </option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="stack-field dd-field">
+        <span class="field-label">Border color</span>
+        {{ color_dropdown("border_slot", doc.border.slot, doc.palette) }}
+      </div>
       {# Decoration + its color stack vertically (.stack-field = full row each) so the
          color reads as belonging to the decoration, not the border. #}
-      <label class="stack-field">Decoration
-        <select name="decoration_style">
-          {% for style in DECORATION_STYLES %}
-          <option value="{{ style }}" {{ 'selected' if style == doc.border.decoration.style }}>
-            {{ style }}
-          </option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="stack-field dd-field">
+        <span class="field-label">Decoration</span>
+        {{ dropdown("decoration_style", doc.border.decoration.style, DECORATION_STYLES) }}
+      </div>
       {% if doc.border.decoration.style != "solid" %}
-      <label class="stack-field">Decoration color
-        <select name="accent_slot">
-          {% for hex in doc.palette %}
-          <option value="{{ loop.index0 }}"
-                  {{ 'selected' if loop.index0 == doc.border.decoration.accent_slot }}>
-            slot {{ loop.index0 }} &middot; {{ color_name(hex) or hex }}
-          </option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="stack-field dd-field">
+        <span class="field-label">Decoration color</span>
+        {{ color_dropdown("accent_slot", doc.border.decoration.accent_slot, doc.palette) }}
+      </div>
       <label>Pattern count
         <input type="number" name="decoration_count" min="4" max="36" step="1"
                value="{{ doc.border.decoration.count }}" />
@@ -126,15 +112,10 @@
     <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
           hx-target="#sidebar-content" hx-include="#palette-face"
           hx-indicator="#sidebar-spinner, #canvas-spinner">
-      <label>Shape
-        <select name="outline_shape">
-          {% for shape in OUTLINE_SHAPES %}
-          <option value="{{ shape }}" {{ 'selected' if shape == doc.outline.shape }}>
-            {{ shape }}
-          </option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="stack-field dd-field">
+        <span class="field-label">Shape</span>
+        {{ dropdown("outline_shape", doc.outline.shape, OUTLINE_SHAPES) }}
+      </div>
       {% if doc.outline.shape != "circle" %}
       {% if doc.outline.shape != "crown" %}
       {# polygon's real ceiling is POLYGON_N_MAX (12) — hint it in the input so the
@@ -150,13 +131,10 @@
       </label>
       {% endif %}
       {% if doc.outline.shape == "gear" %}
-      <label>Profile
-        <select name="outline_profile">
-          {% for p in OUTLINE_PROFILES %}
-          <option value="{{ p }}" {{ 'selected' if p == doc.outline.profile }}>{{ p }}</option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="stack-field dd-field">
+        <span class="field-label">Profile</span>
+        {{ dropdown("outline_profile", doc.outline.profile, OUTLINE_PROFILES) }}
+      </div>
       {% endif %}
       {% endif %}
     </form>
@@ -166,15 +144,10 @@
     <legend>Base color</legend>
     <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
           hx-target="#sidebar-content" hx-include="#palette-face">
-      <label>Middle body slot
-        <select name="base_slot">
-          {% for hex in doc.palette %}
-          <option value="{{ loop.index0 }}" {{ 'selected' if loop.index0 == doc.base_slot }}>
-            slot {{ loop.index0 }} &middot; {{ color_name(hex) or hex }}
-          </option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="stack-field dd-field">
+        <span class="field-label">Middle body slot</span>
+        {{ color_dropdown("base_slot", doc.base_slot, doc.palette) }}
+      </div>
     </form>
   </fieldset>
 

@@ -162,13 +162,20 @@
   });
 
   // Palette collapse toggle (Stage 5 ui-fixes): vertical rows <-> compact swatch strip.
-  // Client-side only; persisted in localStorage because #sidebar-content re-renders on
-  // every palette/border/tab post — reapplied after each swap. Collapsing closes any
-  // open preset menu (the compact strip hides menus entirely; expand to edit colors).
+  // Client-side only; persisted in localStorage (default COLLAPSED — expand is the
+  // deliberate editing action) because #sidebar-content re-renders on every palette/
+  // border/tab post. Reapplied on htmx:afterSETTLE, not afterSwap: htmx's id-based
+  // attribute settling restores the swapped-in element's own attributes ~20ms after
+  // afterSwap, silently stripping any class added earlier — the palette visibly popped
+  // open on every color/sidebar change. Collapsing closes any open preset menu (the
+  // compact strip hides menus entirely; expand to edit colors).
+  function paletteCollapsed() {
+    return localStorage.getItem("paletteCollapsed") !== "0"; // absent = collapsed
+  }
   function applyPaletteCollapse() {
     const editor = document.getElementById("palette-editor");
     if (!editor) return;
-    const collapsed = localStorage.getItem("paletteCollapsed") === "1";
+    const collapsed = paletteCollapsed();
     editor.classList.toggle("collapsed", collapsed);
     if (collapsed) {
       editor.querySelectorAll(".palette-slot[open]").forEach(function (d) {
@@ -181,12 +188,43 @@
   document.addEventListener("click", function (evt) {
     const btn = evt.target.closest && evt.target.closest("[data-palette-collapse]");
     if (!btn) return;
-    const collapsed = localStorage.getItem("paletteCollapsed") === "1";
-    localStorage.setItem("paletteCollapsed", collapsed ? "0" : "1");
+    localStorage.setItem("paletteCollapsed", paletteCollapsed() ? "0" : "1");
     applyPaletteCollapse();
   });
-  document.addEventListener("htmx:afterSwap", applyPaletteCollapse);
+  document.addEventListener("htmx:afterSettle", applyPaletteCollapse);
   applyPaletteCollapse();
+
+  // Custom custom dropdowns (ui-fixes): a .dd-option click writes the picked slot into
+  // the hidden form field next to its <details> and fires a bubbling change, so the
+  // enclosing form's hx-trigger="change" posts exactly as the old native select did.
+  // Same-value clicks just close the menu (no redundant post).
+  document.addEventListener("click", function (evt) {
+    const opt = evt.target.closest && evt.target.closest(".dd-option");
+    if (!opt) return;
+    const dd = opt.closest(".dd");
+    if (dd) dd.removeAttribute("open");
+    const scope = opt.closest(".dd-field") || document;
+    const input = scope.querySelector('input[type="hidden"][name="' + opt.dataset.ddField + '"]');
+    if (!input || input.value === opt.dataset.ddValue) return;
+    input.value = opt.dataset.ddValue;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  // The .dd-menu floats over the UI (position:absolute), so unlike the old in-flow
+  // version it must dismiss like a real dropdown: any click outside the open dropdown,
+  // or Escape, closes it.
+  function closeColorDropdowns(except) {
+    document.querySelectorAll(".dd[open]").forEach(function (dd) {
+      if (dd !== except) dd.removeAttribute("open");
+    });
+  }
+  document.addEventListener("click", function (evt) {
+    const inside = evt.target.closest && evt.target.closest(".dd");
+    closeColorDropdowns(inside);
+  });
+  document.addEventListener("keydown", function (evt) {
+    if (evt.key === "Escape") closeColorDropdowns(null);
+  });
 
   // Sync the two tab-button groups (sidebar General/Side A/Side B, canvas-top Side A/B
   // toggle) after every GET /chip/<id>/tab/<name> swap. Both groups live OUTSIDE the

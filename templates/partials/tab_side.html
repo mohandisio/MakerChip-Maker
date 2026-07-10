@@ -1,5 +1,6 @@
 {# Side A/B tab, parametrized by `f`. Input-type selector + per-type controls. QR, Text,
    and Logo are all wired up. `error` renders as an inline <mark> per the error contract. #}
+{% from "partials/_dropdown.html" import dropdown %}
 {% set face = doc.faces[f] %}
 <article class="tab-side">
   <header>Side {{ f | upper }}</header>
@@ -34,13 +35,10 @@
     <label>Text
       <input type="text" name="text" value="{{ face.content.text or '' }}" />
     </label>
-    <label>Font
-      <select name="font">
-        {% for fam in fonts %}
-        <option value="{{ fam }}" {{ "selected" if face.content.font == fam }}>{{ fam }}</option>
-        {% endfor %}
-      </select>
-    </label>
+    <div class="stack-field dd-field">
+      <span class="field-label">Font</span>
+      {{ dropdown("font", face.content.font or fonts[0], fonts) }}
+    </div>
     <label>Size
       <input type="number" name="size" min="4" max="30" step="1"
              value="{{ face.content.size or 10 }}" />
@@ -58,16 +56,13 @@
       <label>Upload PNG or SVG
         <input type="file" name="file" accept="image/png,image/svg+xml" />
       </label>
-      <label>Colors
+      <div class="stack-field dd-field">
+        <span class="field-label">Colors</span>
         {# n_colors only affects the raster (PNG) quantize path; harmless to leave enabled
            for SVG uploads since that branch just ignores the field server-side, and
            disabling it conditionally would need type-selector JS wiring for no real gain. #}
-        <select name="n_colors">
-          {% for n in range(2, 6) %}
-          <option value="{{ n }}" {{ "selected" if face.content.n_colors == n or (not face.content.n_colors and n == 4) }}>{{ n }}</option>
-          {% endfor %}
-        </select>
-      </label>
+        {{ dropdown("n_colors", face.content.n_colors or 4, range(2, 6) | list) }}
+      </div>
       {% if face.content.asset %}
       <img src="/asset/{{ face.content.asset }}" alt="uploaded logo" class="logo-thumb" />
       {% endif %}

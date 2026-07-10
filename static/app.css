@@ -548,18 +548,17 @@ main {
     color: #46527a;
 }
 
+/* chevron = Pico's own select icon (--pico-icon-chevron) so it visually matches the
+   native dropdowns' arrow instead of a tiny text glyph */
 .palette-fieldset legend button[data-palette-collapse] {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
     padding: 0;
     margin: 0;
-    background: transparent;
     border: none;
-    color: #46527a;
-    font-size: 11px;
-    line-height: 1;
     cursor: pointer;
     transition: transform 150ms ease;
+    background: transparent var(--pico-icon-chevron) center / 16px no-repeat;
 }
 
 .palette-fieldset legend button[data-palette-collapse].collapsed {
@@ -724,6 +723,121 @@ button.remove-slot:hover {
 input[type="range"] {
     accent-color: #5b8def;
     cursor: pointer;
+}
+
+/* custom color dropdown (ui-fixes): <details> menu with a swatch per option — native
+   <select> can't render swatches in its list (macOS shows the OS popup, styles ignored).
+   Hidden input carries the form field; canvas.js .dd-option delegate posts the change. */
+.select-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid #232d49;
+    flex: 0 0 auto;
+}
+
+.dd-field .field-label {
+    display: block;
+    font-size: 14px;
+    color: #6c7699;
+    margin-bottom: 2px;
+}
+
+.dd {
+    margin: 0;
+    padding: 0;
+    position: relative;
+    /* anchor for the floating .dd-menu */
+}
+
+.dd summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: #0c1220;
+    border: 1px solid #232d49;
+    border-radius: 6px;
+    cursor: pointer;
+    list-style: none;
+    color: #dde3f5;
+    font-size: 14px;
+}
+
+.dd summary::-webkit-details-marker {
+    display: none;
+}
+
+.dd summary::after {
+    display: none;
+    /* Pico's accordion chevron */
+}
+
+.dd summary:hover {
+    border-color: #2b365f;
+}
+
+.dd[open] summary {
+    border-color: #5b8def;
+}
+
+.dd-label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dd-chevron {
+    width: 1rem;
+    height: 1rem;
+    flex: 0 0 auto;
+    background: var(--pico-icon-chevron) center / 1rem no-repeat;
+    /* same icon+size as Pico's native <select> arrow, so custom + native dropdowns match */
+}
+
+/* floats over the UI like a traditional dropdown instead of pushing content down;
+   canvas.js closes any open .dd on outside click / Escape */
+.dd-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px;
+    background: #0e1422;
+    border: 1px solid #2b365f;
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+button.dd-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin: 0;
+    padding: 6px 8px;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: #a8b2d1;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+button.dd-option:hover {
+    background: #1a2336;
+    color: #dde3f5;
+}
+
+button.dd-option.selected {
+    background: #1d3a6e;
+    color: #bcd4ff;
 }
 
 /* slider pairs (wireframe range + numeric readout, synced by canvas.js data-pair);
