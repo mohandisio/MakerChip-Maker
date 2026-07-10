@@ -202,6 +202,29 @@ def test_dots_stay_within_ring():
     assert accent.geom.within(annulus.buffer(0.01))
 
 
+def test_double_dots_produces_two_rows():
+    border, accent = regions._decorate_annulus(
+        _annulus(3.0), "double_dots", 8, regions.R_DISC, regions.R_DISC - 3.0
+    )
+    blocks = list(accent.geoms) if hasattr(accent, "geoms") else [accent]
+    assert len(blocks) == 16  # count per row x 2 rows
+
+
+def test_double_dots_rows_are_staggered():
+    import math
+
+    _, accent = regions._decorate_annulus(
+        _annulus(3.0), "double_dots", 8, regions.R_DISC, regions.R_DISC - 3.0
+    )
+    angles = sorted(
+        math.atan2(b.centroid.y, b.centroid.x) % (2 * math.pi)
+        for b in (accent.geoms if hasattr(accent, "geoms") else [accent])
+    )
+    gaps = [angles[i + 1] - angles[i] for i in range(len(angles) - 1)]
+    # staggered rows interleave: no consecutive-centroid gap approaches a full period
+    assert max(gaps) < 2 * math.pi / 8 * 0.75
+
+
 def test_spots_produces_count_accent_blocks():
     border, accent = regions._decorate_annulus(
         _annulus(), "spots", 4, regions.R_DISC, regions.R_DISC - 2.0

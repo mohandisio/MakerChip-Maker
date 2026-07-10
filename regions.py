@@ -220,6 +220,34 @@ def _dots(count, r_outer, r_inner):
     return out
 
 
+# Double-dot rows sit at 30%/70% of the ring width with a half-period angular stagger.
+# Dot radius is smaller than single-row _dots (0.22 vs 0.35 of ring width) so two rows
+# fit without touching; the nozzle floor keeps thin-ring dots printable — a floored dot
+# can overflow the annulus edge, where the ∩ annulus clip cuts it back with a REAL
+# transversal crossing (not a tangent touch — the degenerate-contact class that broke
+# sunburst pre-margin and pinstripe at exact-coincidence; see those comments).
+_DOUBLE_DOT_ROWS = (0.30, 0.70)
+_DOUBLE_DOT_RADIUS_FRAC = 0.22
+
+
+def _double_dots(count, r_outer, r_inner):
+    """2*count circles: two concentric rows at 30%/70% of the ring width, the second
+    row staggered by half a period so cross-row neighbors sit farther apart than
+    same-row neighbors (verified via a real shapely union at count=8/thickness=3.0 and
+    count=36/thickness=0.5 — the nozzle-floored radius never merges rows at either
+    extreme, see regions.py Task 5 self-review note in CLAUDE.md)."""
+    ring_w = r_outer - r_inner
+    radius = max(_DOUBLE_DOT_RADIUS_FRAC * ring_w, validate.NOZZLE)
+    out = []
+    for row_i, frac in enumerate(_DOUBLE_DOT_ROWS):
+        mid_r = r_inner + frac * ring_w
+        stagger = row_i * math.pi / count  # half a period
+        for i in range(count):
+            a = _PHASE + stagger + 2 * math.pi * i / count
+            out.append(Point(mid_r * math.cos(a), mid_r * math.sin(a)).buffer(radius, quad_segs=32))
+    return out
+
+
 def _sunburst_triangles(count, r_outer, r_inner):
     """`count` triangles: base on the outer edge (one period wide), apex at the inner
     edge — classic poker-chip sunburst. Built directly as 3-point polygons (no wedge
@@ -323,11 +351,8 @@ def _decorate_annulus(annulus, style, count, r_outer, r_inner, noncircular=False
         elements = _stripe_wedges(count, r_outer)
     elif style == "pinstripe":
         elements = _pinstripe_ring(r_outer, r_inner)
-    # temporary batch-13 stub — replaced in Task 5 (double_dots); aliased to a
-    # watertight-proven primitive so the whitelist+dispatch land atomically (routes
-    # accept a style the instant it's in DECORATION_STYLES).
     elif style == "double_dots":
-        elements = _dots(count, r_outer, r_inner)
+        elements = _double_dots(count, r_outer, r_inner)
     else:
         raise ValueError(f"unknown border decoration style {style!r}")
 
