@@ -740,6 +740,9 @@ Planning-audit additions (2026-07-03 — specced earlier, never built):
   Orca remains the open half.)
 
 **Small-fixes backlog (for a fresh session — accumulated review minors, all non-blocking):**
+- Pattern-count input shows for `pinstripe` (batch-13 final reviewer): count has zero
+  effect on that style (concentric band; test_pinstripe_ignores_count proves it) — hide
+  the field or gray it when style == pinstripe (template-only tweak in tab_general.html).
 - ~~Rebake demo files~~ (DONE 2026-07-08: `two_face_demo.3mf` 6 parts + `gear_demo.3mf`
   7 parts, both rebaked post-batch-8 with full-height rims, verify PASS).
 - Duplicate `#canvas-wrap` CSS blocks in app.css (batch-5 reviewer; may have shifted
