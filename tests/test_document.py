@@ -267,21 +267,34 @@ def test_geometry_key_differs_on_border_thickness():
 
 def test_new_doc_has_solid_decoration_default():
     doc = document.new_doc()
-    assert doc["border"]["decoration"] == {"style": "solid", "count": 12, "accent_slot": 1}
+    assert doc["border"]["decoration"] == {"style": "solid", "count": 12, "accent_slot": 2}
 
 
 def test_normalize_fills_decoration_on_old_doc():
     old = document.new_doc()
     del old["border"]["decoration"]  # simulate a pre-batch-6 saved doc
     doc = document.normalize(old)
-    assert doc["border"]["decoration"] == {"style": "solid", "count": 12, "accent_slot": 1}
+    assert doc["border"]["decoration"] == {"style": "solid", "count": 12, "accent_slot": 2}
 
 
 def test_normalize_deep_fills_partial_decoration():
     old = document.new_doc()
     old["border"]["decoration"] = {"style": "dots"}  # partial — count/accent_slot missing
     doc = document.normalize(old)
-    assert doc["border"]["decoration"] == {"style": "dots", "count": 12, "accent_slot": 1}
+    assert doc["border"]["decoration"] == {"style": "dots", "count": 12, "accent_slot": 2}
+
+
+def test_color_name_lookup():
+    assert document.color_name("#000000") == "Black"
+    assert document.color_name("#ffd700") == "Gold"  # case-insensitive
+    assert document.color_name("#123456") is None
+    assert document.color_name(None) is None
+
+
+def test_default_palette_fully_named():
+    # a fresh doc's palette rows must never show raw hex (ui-fixes palette editor)
+    for hex_color in document.DEFAULT_PALETTE:
+        assert document.color_name(hex_color) is not None, hex_color
 
 
 def test_geometry_key_differs_on_decoration_style():

@@ -19,6 +19,35 @@ DEFAULT_PALETTE = ["#000000", "#FFFFFF", "#FFD700", "#808080"]
 # each part's displaycolor is close to the filament the user actually loads.
 PALETTE_MIN, PALETTE_MAX = 4, 8
 
+# Preset filament colors (Stage 5 ui-fixes): basic named colors the palette editor offers
+# as one-click swatches; anything else is "custom" via the native color picker. Display
+# convenience only — the doc schema stays a bare hex list, names are derived by lookup.
+# Every DEFAULT_PALETTE entry must have a name here so a fresh doc never shows raw hex.
+PRESET_COLORS = (
+    ("Black", "#000000"),
+    ("White", "#FFFFFF"),
+    ("Gray", "#808080"),
+    ("Red", "#D32F2F"),
+    ("Orange", "#F57C00"),
+    ("Yellow", "#FFEB3B"),
+    ("Gold", "#FFD700"),
+    ("Green", "#2E7D32"),
+    ("Blue", "#1565C0"),
+    ("Purple", "#7B1FA2"),
+    ("Pink", "#EC407A"),
+    ("Brown", "#6D4C41"),
+)
+
+
+def color_name(hex_color):
+    """Preset name for a hex color, or None if it isn't a preset (template shows hex)."""
+    h = (hex_color or "").upper()
+    for name, preset_hex in PRESET_COLORS:
+        if preset_hex.upper() == h:
+            return name
+    return None
+
+
 FACE_MIN, FACE_MAX, MIDDLE_MIN, THICK = 0.4, 1.0, 0.6, 3.0
 
 XY_LIMIT, SCALE_MIN, SCALE_MAX = 25.0, 0.1, 3.0  # direct-manipulation transform bounds
@@ -78,7 +107,9 @@ def new_doc():
         "border": {
             "slot": 0,
             "thickness_mm": 0.0,
-            "decoration": {"style": "solid", "count": 12, "accent_slot": 1},
+            # accent_slot 2 (gold in the default palette): contrasts the slot-0 black
+            # border, so picking any decoration style is immediately visible.
+            "decoration": {"style": "solid", "count": 12, "accent_slot": 2},
         },
         "outline": {"shape": "circle", "teeth": 16, "depth_mm": 1.5, "profile": "trapezoid"},
         "heights": {"a": 0.6, "b": 0.6},

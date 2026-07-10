@@ -161,6 +161,33 @@
     if (label) label.textContent = Math.round(ZOOM.value * 100) + "%";
   });
 
+  // Palette collapse toggle (Stage 5 ui-fixes): vertical rows <-> compact swatch strip.
+  // Client-side only; persisted in localStorage because #sidebar-content re-renders on
+  // every palette/border/tab post — reapplied after each swap. Collapsing closes any
+  // open preset menu (the compact strip hides menus entirely; expand to edit colors).
+  function applyPaletteCollapse() {
+    const editor = document.getElementById("palette-editor");
+    if (!editor) return;
+    const collapsed = localStorage.getItem("paletteCollapsed") === "1";
+    editor.classList.toggle("collapsed", collapsed);
+    if (collapsed) {
+      editor.querySelectorAll(".palette-slot[open]").forEach(function (d) {
+        d.removeAttribute("open");
+      });
+    }
+    const btn = document.querySelector("[data-palette-collapse]");
+    if (btn) btn.classList.toggle("collapsed", collapsed);
+  }
+  document.addEventListener("click", function (evt) {
+    const btn = evt.target.closest && evt.target.closest("[data-palette-collapse]");
+    if (!btn) return;
+    const collapsed = localStorage.getItem("paletteCollapsed") === "1";
+    localStorage.setItem("paletteCollapsed", collapsed ? "0" : "1");
+    applyPaletteCollapse();
+  });
+  document.addEventListener("htmx:afterSwap", applyPaletteCollapse);
+  applyPaletteCollapse();
+
   // Sync the two tab-button groups (sidebar General/Side A/Side B, canvas-top Side A/B
   // toggle) after every GET /chip/<id>/tab/<name> swap. Both groups live OUTSIDE the
   // swapped #sidebar-content (they're siblings in index.html), so a plain htmx swap never

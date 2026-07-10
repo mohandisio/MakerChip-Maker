@@ -628,6 +628,37 @@ def test_general_tab_has_no_name_field(client, store):
     assert 'name="name"' not in body
 
 
+# --- palette editor presets + decoration labels (Stage 5 ui-fixes) --------------------
+
+
+def test_general_tab_palette_rows_have_presets_and_names(client, store):
+    cid = _new_chip_id(store)
+    body = client.get(f"/chip/{cid}/tab/general").get_data(as_text=True)
+    assert "preset-swatch" in body  # preset menu present
+    assert "preset-custom" in body  # custom picker escape hatch
+    assert "Black" in body and "Gold" in body  # default palette shows names, not raw hex
+    assert "AMS 1" in body and "AMS 4" in body  # 1-based AMS order labels
+    assert "data-palette-collapse" in body  # collapse toggle
+
+
+def test_general_tab_decoration_color_label(client, store):
+    cid = _new_chip_id(store)
+    doc = store.get_chip(cid)
+    doc["border"]["decoration"]["style"] = "dashes"
+    store.update_doc(cid, doc)
+    body = client.get(f"/chip/{cid}/tab/general").get_data(as_text=True)
+    assert "Decoration color" in body
+    assert "Accent color" not in body
+
+
+def test_preset_swatch_post_updates_palette(client, store):
+    cid = _new_chip_id(store)
+    r = client.post(f"/chip/{cid}/palette", data={"slot_1": "#D32F2F", "face": "a"})
+    assert r.status_code == 200
+    assert store.get_chip(cid)["palette"][1] == "#D32F2F"
+    assert "Red" in r.get_data(as_text=True)
+
+
 # --- /general: name, border, heights, base_slot (Task 6) -----------------------------
 
 
