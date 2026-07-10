@@ -576,6 +576,58 @@ def test_canvas_has_transform_data_attrs(client, store):
     assert 'data-scale="1.0"' in body
 
 
+# --- /chip/<id>/name: topbar click-to-edit rename (Stage 5 ui-fixes) ------------------
+
+
+def test_name_route_persists_and_rerenders_input(client, store):
+    cid = _new_chip_id(store)
+    r = client.post(f"/chip/{cid}/name", data={"name": "Topbar Rename"})
+    assert r.status_code == 200
+    assert store.get_chip(cid)["name"] == "Topbar Rename"
+    body = r.get_data(as_text=True)
+    assert 'id="chip-name"' in body
+    assert 'value="Topbar Rename"' in body
+    # the fresh (non-OOB) render must not carry the OOB attr
+    assert "hx-swap-oob" not in body
+
+
+def test_name_route_empty_reverts_silently(client, store):
+    cid = _new_chip_id(store)
+    before = store.get_chip(cid)["name"]
+    r = client.post(f"/chip/{cid}/name", data={"name": "   "})
+    assert r.status_code == 200
+    assert store.get_chip(cid)["name"] == before
+    assert f'value="{before}"' in r.get_data(as_text=True)
+
+
+def test_name_route_truncates_to_100_chars(client, store):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/name", data={"name": "x" * 150})
+    assert len(store.get_chip(cid)["name"]) == 100
+
+
+def test_name_route_syncs_chips_name_column(client, store, app):
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/name", data={"name": "Column Sync 2"})
+    import sqlite3
+
+    conn = sqlite3.connect(app.config["DB_PATH"])
+    row = conn.execute("SELECT name FROM chips WHERE id = ?", (cid,)).fetchone()
+    conn.close()
+    assert row[0] == "Column Sync 2"
+
+
+def test_name_route_unknown_chip_404(client):
+    r = client.post("/chip/999999/name", data={"name": "x"})
+    assert r.status_code == 404
+
+
+def test_general_tab_has_no_name_field(client, store):
+    cid = _new_chip_id(store)
+    body = client.get(f"/chip/{cid}/tab/general").get_data(as_text=True)
+    assert 'name="name"' not in body
+
+
 # --- /general: name, border, heights, base_slot (Task 6) -----------------------------
 
 

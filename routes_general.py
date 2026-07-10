@@ -44,6 +44,18 @@ def register(app, store, *, oob_canvas):
         face = request.form.get("face", "a")
         return face if face in FACES else "a"
 
+    @app.post("/chip/<int:chip_id>/name")
+    def chip_name(chip_id):
+        """Topbar click-to-edit name. Empty/whitespace input silently reverts to the
+        stored name (no room for an error partial in the topbar); persists via
+        store.update_doc which also syncs the chips.name column."""
+        doc = load(chip_id)
+        name = (request.form.get("name") or "").strip()
+        if name and name != doc["name"]:
+            doc["name"] = name[:NAME_MAX_LEN]
+            store.update_doc(chip_id, doc)
+        return render_template("partials/chip_name.html", chip_id=chip_id, doc=doc)
+
     @app.post("/chip/<int:chip_id>/general")
     def general(chip_id):
         """One route for all General-tab fields (name, border, heights, base_slot).
@@ -166,7 +178,9 @@ def register(app, store, *, oob_canvas):
             )
 
         html = render_general(chip_id, doc)
-        html += f'<span id="chip-name" hx-swap-oob="true">{doc["name"]}</span>'
+        # OOB-sync the topbar name input (it's the only name editor now, but /general
+        # still accepts a name field for API/test compat — keep the two in step).
+        html += render_template("partials/chip_name.html", chip_id=chip_id, doc=doc, oob=True)
         if touches_geometry:
             html += oob_canvas(chip_id, doc, active_face_of())
         return html

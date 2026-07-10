@@ -87,21 +87,42 @@ body {
     margin-left: 4px;
 }
 
-/* id selector, not class: the /general name OOB swap re-emits <span id="chip-name"> bare */
+/* Topbar chip name: an <input> (partials/chip_name.html) disguised as static text —
+   quiet until hover/focus so the bar reads clean, but click-to-edit. Overrides Pico's
+   input chrome (it's outside #sidebar, so Pico's defaults would apply full form styling).
+   id selector: the /general OOB sync re-emits the same partial. */
 #chip-name {
     flex: 1;
+    width: auto;
     text-align: center;
     padding: 5px 12px;
-    border: 1px solid #232d49;
+    margin: 0;
+    height: auto;
+    border: 1px solid transparent;
     border-radius: 6px;
     font-size: 13px;
     font-weight: 500;
-    background: #0c1220;
+    background: transparent;
     color: #dde3f5;
     max-width: 240px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    cursor: text;
+    box-shadow: none;
+}
+
+#chip-name:hover {
+    border-color: #232d49;
+    background: #0c1220;
+}
+
+#chip-name:focus {
+    border-color: #5b8def;
+    background: #0c1220;
+    outline: none;
+    box-shadow: none;
+    text-overflow: clip;
 }
 
 .topbar-actions {

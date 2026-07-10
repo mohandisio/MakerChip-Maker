@@ -11,13 +11,12 @@
     <strong>Makerchip</strong>
     <span class="brand-sub">GENERATOR</span>
   </div>
-  {# Styled by id, not class: routes_general's name OOB swap re-emits this span without
-     the class attribute, so an id selector is the only styling that survives a rename. #}
-  <span id="chip-name">{{ doc.name }}</span>
+  {% include "partials/chip_name.html" %}
   <div class="topbar-actions">
     <span id="save-result"></span>
-    {# No name field: /save falls back to the doc name (editable in General / topbar). #}
-    <button type="button" hx-post="/chip/{{ chip_id }}/save"
+    {# hx-include carries the live name input value, so Save-while-editing can't race
+       the input's own blur-triggered /name post; /save falls back to doc name if empty. #}
+    <button type="button" hx-post="/chip/{{ chip_id }}/save" hx-include="#chip-name"
             hx-target="#save-result" hx-swap="outerHTML">Save</button>
     <button type="button" hx-get="/gallery?modal=1"
             hx-target="#gallery-modal" hx-swap="innerHTML">Gallery</button>

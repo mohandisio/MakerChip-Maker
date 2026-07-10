@@ -8,13 +8,7 @@
   {% if error %}<mark class="error">{{ error }}</mark>{% endif %}
   {% for w in warnings %}<mark class="warning">{{ w }}</mark>{% endfor %}
 
-  <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
-        hx-target="#sidebar-content" hx-include="#palette-face">
-    <label>Chip name
-      <input type="text" name="name" value="{{ doc.name }}" maxlength="100" />
-    </label>
-  </form>
-
+  {# Chip name lives in the topbar (partials/chip_name.html) — click-to-edit, not here. #}
   <fieldset>
     <legend>Filament palette</legend>
     <div class="palette-editor">
