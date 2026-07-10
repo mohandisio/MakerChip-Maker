@@ -496,7 +496,15 @@ def test_gear_profiles_bake_watertight(tmp_path, profile):
 
 @pytest.mark.parametrize(
     "shape,style",
-    [("crown", "dashes"), ("polygon", "sunburst")],
+    [
+        ("crown", "dashes"),
+        ("polygon", "sunburst"),
+        # batch 13: noncircular-eps × spot-family tripwires — stripes/double_dots are the
+        # higher sliver-risk wedge/dot styles (pinstripe is concentric, lowest risk);
+        # without these the interaction lives only in the uncommitted sweep script.
+        ("gear", "stripes"),
+        ("scallop", "double_dots"),
+    ],
 )
 def test_decorated_new_outlines_bake_watertight(tmp_path, shape, style):
     # committed tripwire for the noncircular decoration eps path on crown/polygon — the
