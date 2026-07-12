@@ -98,4 +98,5 @@ def canvas_context(doc, face, regions):
         "face": face,
         "outline_shape": outline_cfg["shape"],
         "outline_d": outline_d,
+        "max_scale": regions_mod.max_content_scale(doc, face),
     }

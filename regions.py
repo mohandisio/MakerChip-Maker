@@ -666,6 +666,36 @@ def content_area_for_doc(doc):
     return content_area
 
 
+def max_content_scale(doc, face, store=None):
+    """Content-area-relative scale ceiling for `face`: the largest transform scale at
+    which the content's bounding radius — measured from its own local origin, ignoring
+    the current X/Y offset (a deliberate simplification: coupling this to the live
+    position would make the ceiling change as you drag) — still fits inside the content
+    area. Uses the local geometry's bounding-box-corner distance from the origin as a
+    conservative upper bound on its true farthest point: the farthest point of any shape
+    within its own bbox is always at one of the 4 corners (max of a convex function over a
+    convex polytope), so this can only be mildly conservative for non-square shapes, never
+    unsafe. Falls back to document.SCALE_MAX for an empty/degenerate face."""
+    regs, _warnings = face_regions(doc, face, store)
+    skip = {"bg", "border", "border_accent"}
+    local_geoms = [r.local for r in regs if r.name not in skip and not r.local.is_empty]
+    if not local_geoms:
+        return document.SCALE_MAX
+    union = unary_union(local_geoms) if len(local_geoms) > 1 else local_geoms[0]
+    minx, miny, maxx, maxy = union.bounds
+    local_radius = max(
+        math.hypot(minx, miny),
+        math.hypot(minx, maxy),
+        math.hypot(maxx, miny),
+        math.hypot(maxx, maxy),
+    )
+    if local_radius <= 0:
+        return document.SCALE_MAX
+    content_area, _thickness, _cap_warnings = _content_area_and_thickness(doc)
+    content_radius = content_area.bounds[2]  # circle centered at origin -> bounds maxx == radius
+    return round(min(document.SCALE_MAX, content_radius / local_radius), 2)
+
+
 def border_geoms(doc):
     """([(name, geom)], warnings): the chip-level border ring, UNMIRRORED and independent
     of face — border was always "same annulus both faces" even before Stage 5 batch 8 (see

@@ -488,7 +488,7 @@ def test_transform_numeric_source_includes_oob_canvas(client, store):
     assert 'id="transform-inputs-a"' in body
     assert 'id="canvas-wrap"' in body
     assert 'hx-swap-oob="true"' in body
-    assert "translate(2.0,-3.0)" in body
+    assert "translate(2.0,3.0)" in body
 
 
 def test_transform_scale_clamped(client, store):

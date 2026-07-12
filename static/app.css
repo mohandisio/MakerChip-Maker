@@ -405,6 +405,10 @@ main {
     pointer-events: none;
 }
 
+.gizmo {
+    cursor: pointer;
+}
+
 .canvas-label {
     font-size: 10px;
     color: #3a4566;
