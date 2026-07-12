@@ -51,6 +51,14 @@
 
   document.body.addEventListener("htmx:confirm", function (evt) {
     const elt = evt.detail.elt;
+    const typeWrapper = elt.closest && elt.closest(".type-selector");
+    if (typeWrapper && elt.classList.contains("active")) {
+      // already this type: nothing to switch, nothing to lose -- true no-op, not just a
+      // skipped confirm. Without this, clicking the active type button still re-POSTs
+      // /type, which unconditionally wipes content/colors even for a same-type switch.
+      evt.preventDefault();
+      return;
+    }
     if (!isRiskyTypeSwitch(elt)) return;
     evt.preventDefault();
     const header = elt.closest(".tab-side") && elt.closest(".tab-side").querySelector("header");
