@@ -1228,3 +1228,49 @@ mark.warnings span {
     border-radius: var(--pico-border-radius);
     background: #121a2c;
 }
+
+/* shared confirm dialog (Stage 5 ui-fixes): type-switch guard + New-chip button.
+   Mirrors .gallery-overlay/.gallery-panel's palette and layering. */
+.confirm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 900;
+}
+
+.confirm-panel {
+    width: min(420px, 90vw);
+    background: #0e1422;
+    border: 1px solid #232d49;
+    border-radius: 10px;
+    padding: 18px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+.confirm-message {
+    color: #dde3f5;
+    font-size: 14px;
+    margin: 0 0 16px;
+}
+
+.confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.confirm-cancel {
+    background: #121a2c;
+    color: #a8b2d1;
+    border: 1px solid #232d49;
+}
+
+.confirm-ok {
+    background: #5b8def;
+    color: #0a0e1a;
+    border: 1px solid #5b8def;
+    font-weight: 600;
+}

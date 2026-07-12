@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}" />
     <script src="{{ url_for('static', filename='htmx.min.js') }}" defer></script>
     <script src="{{ url_for('static', filename='canvas.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='confirm.js') }}" defer></script>
     <!-- three.js r170+ dropped the UMD/global build (module-only) -- importmap pins the
          bare "three" specifier so thumb3d.js can `import * as THREE from "three"` without
          a bundler. Vendored locally (static/three.module.min.js); no CDN. -->
