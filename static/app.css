@@ -707,10 +707,18 @@ button.remove-slot:hover {
     border-color: #5c2b2e;
 }
 
-/* collapsed: swatch-only strip, menus unavailable (expand to edit) */
+/* collapsed: swatch-only strip. An OPEN slot's menu floats as a popover instead of being
+   hidden — previously `.preset-menu { display: none }` unconditionally, so clicking a
+   swatch DID open the <details> (native behavior) but the menu stayed invisible, reading
+   as "does nothing." Only a closed slot in collapsed mode shows nothing. */
 .palette-editor.collapsed {
     flex-direction: row;
     flex-wrap: wrap;
+    position: relative; /* anchors the open slot's absolutely-positioned popover */
+}
+
+.palette-editor.collapsed .palette-slot {
+    position: relative;
 }
 
 .palette-editor.collapsed .palette-slot summary {
@@ -719,8 +727,21 @@ button.remove-slot:hover {
 }
 
 .palette-editor.collapsed .slot-color-name,
-.palette-editor.collapsed .slot-ams,
-.palette-editor.collapsed .preset-menu {
+.palette-editor.collapsed .slot-ams {
+    display: none;
+}
+
+.palette-editor.collapsed .palette-slot[open] .preset-menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 20;
+    width: max-content;
+    min-width: 180px;
+    margin-top: 4px;
+}
+
+.palette-editor.collapsed .palette-slot:not([open]) .preset-menu {
     display: none;
 }
 
