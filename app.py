@@ -67,6 +67,11 @@ def create_app(db_path="makerchips.db"):
     app.jinja_env.globals["OUTLINE_SHAPES"] = document.OUTLINE_SHAPES
     # gear tooth profile <select> options (Stage 5 batch 12) — same whitelist-exposure precedent.
     app.jinja_env.globals["OUTLINE_PROFILES"] = document.OUTLINE_PROFILES
+    # dynamic scale ceiling (Stage 5 ui-fixes): transform_inputs.html calls this directly
+    # since it's sometimes rendered standalone (no fresh canvas_context in scope).
+    app.jinja_env.globals["max_content_scale"] = lambda doc, face: regions.max_content_scale(
+        doc, face, store
+    )
 
     # --- shared helpers ------------------------------------------------------------------
 
@@ -80,7 +85,7 @@ def create_app(db_path="makerchips.db"):
     def canvas_ctx(chip_id, doc, face, oob):
         """Build the canvas partial context + warnings for `face`."""
         regs, warnings = regions.face_regions(doc, face, store)
-        ctx = svgrender.canvas_context(doc, face, regs)
+        ctx = svgrender.canvas_context(doc, face, regs, store)
         return {"chip_id": chip_id, "ctx": ctx, "warnings": warnings, "oob": oob}
 
     def oob_canvas(chip_id, doc, face):

@@ -7,6 +7,7 @@ and the error contract (bad input -> 422 + <mark>, missing chip/face -> 404).
 """
 
 import io
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -494,7 +495,30 @@ def test_transform_numeric_source_includes_oob_canvas(client, store):
     assert 'id="transform-inputs-a"' in body
     assert 'id="canvas-wrap"' in body
     assert 'hx-swap-oob="true"' in body
-    assert "translate(2.0,-3.0)" in body
+    assert "translate(2.0,3.0)" in body
+
+
+def test_transform_numeric_source_max_scale_is_dynamic_not_hardcoded(client, store):
+    # dynamic content-fit scale ceiling (regions.max_content_scale, Stage 5 ui-fixes)
+    # must reach both the OOB canvas's data-max-scale and the numeric scale input's
+    # max= -- proves the plumbing (svgrender.canvas_context -> canvas.html, and the
+    # max_content_scale jinja global -> transform_inputs.html) actually wired through,
+    # not just that regions.max_content_scale itself is correct (covered in
+    # test_regions.py).
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    r = client.post(
+        f"/chip/{cid}/face/a/transform",
+        data={"x": "0", "y": "0", "scale": "1.0", "source": "numeric"},
+    )
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    m = re.search(r'data-max-scale="([\d.]+)"', body)
+    assert m, body
+    max_scale = float(m.group(1))
+    assert 0.1 < max_scale <= document.SCALE_MAX
+    assert max_scale != 3.0  # the old flat cap this batch replaced
+    assert f'max="{max_scale}"' in body  # same value reaches the scale <input>'s max=
 
 
 def test_transform_scale_clamped(client, store):

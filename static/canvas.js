@@ -1,22 +1,26 @@
-// canvas.js — SVG canvas interaction (drag to reposition, scroll to scale).
+// canvas.js — SVG canvas interaction: click-to-select + gizmo-drag to reposition (Stage 5
+// ui-fixes replaced free-drag-anywhere-on-content with this), scroll to scale.
 //
 // Delegated from `document` because #content gets swapped by htmx (OOB canvas renders).
 // Doc-space numbers live on #content's data-x/data-y/data-scale so this file never parses
 // the transform string. pointermove mutates the transform attr locally (no round trip);
 // pointerup / debounced wheel POST the final {x, y, scale} via htmx.ajax.
 //
-// #content's transform is `translate(x,-y) scale(s)`: the group sits inside a y-flipped
-// parent, and doc-space y is "up" — so the SVG translate's y is the negation of doc y.
+// #content's transform is `translate(x,y) scale(s)`: the group sits inside a y-flipped
+// parent (<g transform="scale(1,-1)">) which alone provides the "doc-space y is up"
+// flip — #content must NOT also negate y itself (an earlier version did, which canceled
+// the parent's flip and inverted every drag/numeric-Y edit; see the design spec §4).
 
 (function () {
-  const state = { dragging: false, startPt: null, start: null, debounceTimer: null };
+  const state = { debounceTimer: null };
+  const gizmo = { dragging: false, axis: null, handleEl: null, startPt: null, start: null };
 
   function contentGroup(target) {
     return target.closest ? target.closest("#content") : null;
   }
 
-  function svgOf(content) {
-    return content.ownerSVGElement || content.closest("svg");
+  function svgOf(el) {
+    return el.ownerSVGElement || el.closest("svg");
   }
 
   // svg user-space point for a pointer event, accounting for the y-flip parent group.
@@ -30,7 +34,9 @@
     content.dataset.x = x;
     content.dataset.y = y;
     content.dataset.scale = s;
-    content.setAttribute("transform", `translate(${x},${-y}) scale(${s})`);
+    content.setAttribute("transform", `translate(${x},${y}) scale(${s})`);
+    const g = document.querySelector(".gizmo");
+    if (g) g.setAttribute("transform", `translate(${x},${y})`);
   }
 
   function commit(svg, content) {
@@ -49,14 +55,79 @@
     });
   }
 
-  document.addEventListener("pointerdown", function (evt) {
+  // --- Move gizmo (Stage 5 ui-fixes): the ONLY way to reposition content on the canvas
+  // now. Clicking #content selects it and draws two axis handles (10mm doc-space, fixed
+  // length regardless of zoom) -- X red, Y green, conventional 3D-modeling-tool move-gizmo
+  // colors, chosen so the gizmo never reads as part of the printed chip. Dragging a handle
+  // moves content locked to that handle's own axis only; clicking anything else (the disc,
+  // empty canvas, another region) deselects. Ephemeral, client-only state -- never
+  // persisted, and any OOB canvas swap naturally clears it since the gizmo <g> is built by
+  // this file, not server-rendered.
+  const GIZMO_LEN = 10;
+  const NS = "http://www.w3.org/2000/svg";
+
+  function removeGizmo() {
+    const g = document.querySelector(".gizmo");
+    if (g) g.remove();
+  }
+
+  function buildGizmo(content) {
+    removeGizmo();
+    const flipGroup = content.parentElement; // <g transform="scale(1,-1)">
+    const x = parseFloat(content.dataset.x || "0");
+    const y = parseFloat(content.dataset.y || "0");
+    const g = document.createElementNS(NS, "g");
+    g.setAttribute("class", "gizmo");
+    g.setAttribute("transform", `translate(${x},${y})`);
+
+    function handle(axis, x2, y2, color) {
+      const line = document.createElementNS(NS, "line");
+      line.setAttribute("x1", "0");
+      line.setAttribute("y1", "0");
+      line.setAttribute("x2", x2);
+      line.setAttribute("y2", y2);
+      line.setAttribute("stroke", color);
+      line.setAttribute("stroke-width", "0.6");
+      line.setAttribute("stroke-linecap", "round");
+      line.setAttribute("data-gizmo-axis", axis);
+      g.appendChild(line);
+      const head = document.createElementNS(NS, "circle");
+      head.setAttribute("cx", x2);
+      head.setAttribute("cy", y2);
+      head.setAttribute("r", "1.2");
+      head.setAttribute("fill", color);
+      head.setAttribute("data-gizmo-axis", axis);
+      g.appendChild(head);
+    }
+    handle("x", GIZMO_LEN, 0, "#e04b4b");
+    handle("y", 0, GIZMO_LEN, "#3fb950");
+    flipGroup.appendChild(g);
+  }
+
+  document.addEventListener("click", function (evt) {
+    if (evt.target.closest && evt.target.closest("[data-gizmo-axis]")) return; // handle click, not a selection toggle
     const content = contentGroup(evt.target);
+    if (content) {
+      buildGizmo(content);
+      return;
+    }
+    if (evt.target.closest && evt.target.closest(".gizmo")) return; // clicking the gizmo's own hit area
+    removeGizmo();
+  });
+
+  document.addEventListener("pointerdown", function (evt) {
+    const handleEl = evt.target.closest && evt.target.closest("[data-gizmo-axis]");
+    if (!handleEl) return;
+    evt.stopPropagation();
+    const content = document.getElementById("content");
     if (!content) return;
     const svg = svgOf(content);
-    content.setPointerCapture(evt.pointerId);
-    state.dragging = true;
-    state.startPt = userPoint(svg, evt);
-    state.start = {
+    handleEl.setPointerCapture(evt.pointerId);
+    gizmo.dragging = true;
+    gizmo.axis = handleEl.dataset.gizmoAxis;
+    gizmo.handleEl = handleEl;
+    gizmo.startPt = userPoint(svg, evt);
+    gizmo.start = {
       x: parseFloat(content.dataset.x || "0"),
       y: parseFloat(content.dataset.y || "0"),
       scale: parseFloat(content.dataset.scale || "1"),
@@ -64,32 +135,31 @@
   });
 
   document.addEventListener("pointermove", function (evt) {
-    if (!state.dragging) return;
-    const content = contentGroup(evt.target) || document.getElementById("content");
-    if (!content) return;
-    const svg = svgOf(content);
-    const p = userPoint(svg, evt);
-    const dx = p.x - state.startPt.x;
-    const dy = p.y - state.startPt.y;
-    applyTransform(content, state.start.x + dx, state.start.y + dy, state.start.scale);
-  });
-
-  document.addEventListener("pointerup", function (evt) {
-    if (!state.dragging) return;
-    state.dragging = false;
+    if (!gizmo.dragging) return;
     const content = document.getElementById("content");
     if (!content) return;
     const svg = svgOf(content);
-    commit(svg, content);
+    const p = userPoint(svg, evt);
+    const dx = p.x - gizmo.startPt.x;
+    const dy = p.y - gizmo.startPt.y;
+    const nextX = gizmo.axis === "x" ? gizmo.start.x + dx : gizmo.start.x;
+    const nextY = gizmo.axis === "y" ? gizmo.start.y + dy : gizmo.start.y;
+    applyTransform(content, nextX, nextY, gizmo.start.scale);
+  });
+
+  document.addEventListener("pointerup", function () {
+    if (!gizmo.dragging) return;
+    gizmo.dragging = false;
+    const content = document.getElementById("content");
+    if (content) commit(svgOf(content), content);
   });
 
   // gesture reinterpretation (touch scroll, window blur mid-drag): abandon, do NOT commit.
   document.addEventListener("pointercancel", function (evt) {
-    if (!state.dragging) return;
-    state.dragging = false;
-    const content = document.getElementById("content");
-    if (content && content.hasPointerCapture && content.hasPointerCapture(evt.pointerId)) {
-      content.releasePointerCapture(evt.pointerId);
+    if (!gizmo.dragging) return;
+    gizmo.dragging = false;
+    if (gizmo.handleEl && gizmo.handleEl.hasPointerCapture && gizmo.handleEl.hasPointerCapture(evt.pointerId)) {
+      gizmo.handleEl.releasePointerCapture(evt.pointerId);
     }
   });
 
@@ -102,8 +172,9 @@
       if (!content) return;
       evt.preventDefault();
       const cur = parseFloat(content.dataset.scale || "1");
+      const maxScale = parseFloat(svg.dataset.maxScale || "3.0");
       const factor = evt.deltaY < 0 ? 1.05 : 1 / 1.05;
-      const next = Math.min(3.0, Math.max(0.1, cur * factor));
+      const next = Math.min(maxScale, Math.max(0.1, cur * factor));
       applyTransform(
         content,
         parseFloat(content.dataset.x || "0"),
@@ -118,13 +189,15 @@
     { passive: false }
   );
 
-  // keep the palette form's hidden face field pointed at whatever canvas last landed.
+  // keep the palette form's hidden face field pointed at whatever canvas last landed, and
+  // clear any stale gizmo from the swapped-out canvas (its <g> belongs to the old DOM).
   document.addEventListener("htmx:afterSwap", function (evt) {
     const svg = evt.target.querySelector
       ? evt.target.querySelector("svg#canvas") ||
         (evt.target.matches && evt.target.matches("svg#canvas") ? evt.target : null)
       : null;
     if (!svg) return;
+    removeGizmo();
     // canvas replaced: a pending wheel commit closes over the PRE-swap nodes and dataset
     // values — firing it now would silently persist stale numbers. Drop it.
     clearTimeout(state.debounceTimer);

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from shapely.geometry import Point
+from shapely.geometry import Point, box
 
 sys.path.insert(0, str(Path(__file__).parent.parent))  # project root, pre-package layout
 
@@ -875,3 +875,45 @@ def test_decorated_border_regions_exist_on_scallop_outline():
     assert not warnings
     assert "border" in names and not names["border"].is_empty
     assert "border_accent" in names and not names["border_accent"].is_empty
+
+
+# ---------- max_content_scale ----------
+
+
+def test_max_content_scale_blank_face_returns_global_max():
+    d = document.new_doc()
+    assert regions.max_content_scale(d, "a") == document.SCALE_MAX
+
+
+def test_max_content_scale_shrinks_as_content_grows():
+    d = document.new_doc()
+    d["faces"]["a"]["type"] = "text"
+    d["faces"]["a"]["content"] = {"text": "M", "font": "DejaVu Sans", "size": 8}
+    regions.clear_cache()
+    small_ms = regions.max_content_scale(d, "a")
+
+    d["faces"]["a"]["content"] = {"text": "M", "font": "DejaVu Sans", "size": 28}
+    regions.clear_cache()
+    large_ms = regions.max_content_scale(d, "a")
+
+    assert 0.1 <= large_ms < small_ms <= document.SCALE_MAX
+
+
+def test_max_content_scale_exact_math(monkeypatch):
+    d = document.new_doc()
+    d["border"]["thickness_mm"] = 0.0  # content_area radius == R_DISC (20mm)
+    d["faces"]["a"]["type"] = "qr"
+    d["faces"]["a"]["content"] = {"url": "https://example.com"}
+
+    # local bbox corners at (+-8, +-6) -> farthest-corner radius = hypot(8, 6) = 10
+    fake_local = box(-8, -6, 8, 6)
+    # max_content_scale reads raw local content via _content_local_cached (NOT
+    # face_regions) so it never busts on a transform change — monkeypatch the raw
+    # _content_local it wraps, shaped like the real thing: ([(name, geom)], meta).
+    monkeypatch.setattr(
+        regions, "_content_local", lambda doc, face, store: ([("fg", fake_local)], {})
+    )
+    regions.clear_cache()
+
+    ms = regions.max_content_scale(d, "a")
+    assert ms == pytest.approx(2.0)  # content_area radius 20 / local_radius 10

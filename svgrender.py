@@ -49,12 +49,21 @@ def path_d(geom):
     return " ".join(sp for sp in subpaths if sp)
 
 
-def canvas_context(doc, face, regions):
+def canvas_context(doc, face, regions, store=None):
     """Data for the canvas <svg> partial: view_box, ordered region dicts, transform, face.
 
     Each region dict: {name, d, fill, in_content_group}. Content regions (in_content_group
     True) build `d` from LOCAL geom (transform applied by the <g>); bg/border build from
     their final geom. fill = doc palette color for the region's assigned slot (default 0).
+
+    `store` (optional) is threaded through to `max_content_scale` below for logo faces:
+    `regions.face_regions(doc, face, store)` is always called with a real store just
+    before this, but that populates the geometry cache (`_cache`), not the separate raw-
+    content cache (`_content_cache`) `max_content_scale` reads — so without `store` here,
+    a logo face's FIRST-ever scale-ceiling computation would hit `_content_local` with no
+    store, raise InputError, and silently fall back to the flat SCALE_MAX ceiling forever
+    (that cache key is never populated any other way). Callers without a store (some
+    tests) get the same safe SCALE_MAX fallback, just without the tighter bound.
     """
     palette = doc["palette"]
     colors = doc["faces"][face]["colors"]
@@ -98,4 +107,5 @@ def canvas_context(doc, face, regions):
         "face": face,
         "outline_shape": outline_cfg["shape"],
         "outline_d": outline_d,
+        "max_scale": regions_mod.max_content_scale(doc, face, store),
     }

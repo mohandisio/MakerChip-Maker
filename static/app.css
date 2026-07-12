@@ -405,6 +405,14 @@ main {
     pointer-events: none;
 }
 
+.gizmo {
+    cursor: grab;
+}
+
+.gizmo:active {
+    cursor: grabbing;
+}
+
 .canvas-label {
     font-size: 10px;
     color: #3a4566;

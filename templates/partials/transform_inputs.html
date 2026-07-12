@@ -1,8 +1,13 @@
 {# Numeric mirror of the canvas drag/scale transform. The form owns the hx-* wiring once
    (change events bubble to it); any input's `change` posts all three values
-   (+ source=numeric so the route knows to OOB the canvas back). #}
+   (+ source=numeric so the route knows to OOB the canvas back). max_scale (Stage 5
+   ui-fixes) is a dynamic per-content ceiling — scale stops where the content's bounding
+   box would reach the content-area edge — computed via the max_content_scale jinja
+   global since this partial is sometimes rendered standalone (no fresh canvas_context in
+   scope to read ctx.max_scale from). #}
 {% set face = doc.faces[f] %}
 {% set t = face.transform %}
+{% set max_scale = max_content_scale(doc, f) %}
 <div id="transform-inputs-{{ f }}">
   {% if error %}<mark class="error">{{ error }}</mark>{% endif %}
   <form class="transform-inputs"
@@ -19,9 +24,9 @@
        on input, so the form's duplicate name always posts one consistent value. #}
     <label class="slider-field">Scale
       <span class="slider-pair">
-        <input type="range" name="scale" step="0.05" min="0.1" max="3.0" value="{{ t.scale }}"
+        <input type="range" name="scale" step="0.05" min="0.1" max="{{ max_scale }}" value="{{ t.scale }}"
                data-pair="content-scale-{{ f }}" />
-        <input type="number" name="scale" step="0.05" min="0.1" max="3.0" value="{{ t.scale }}"
+        <input type="number" name="scale" step="0.05" min="0.1" max="{{ max_scale }}" value="{{ t.scale }}"
                data-pair="content-scale-{{ f }}" />
       </span>
     </label>
