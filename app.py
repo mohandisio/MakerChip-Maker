@@ -151,7 +151,16 @@ def create_app(db_path="makerchips.db"):
                 return redirect(url_for("index", chip=chip_id))
         else:
             chip_id = store.create_draft(document.new_doc())
-            doc = store.get_chip(chip_id)
+            # Redirect to the new draft's own URL instead of rendering it directly here —
+            # otherwise the browser's address bar stays at bare "/" forever, and every
+            # subsequent refresh re-enters this branch and manufactures ANOTHER new draft,
+            # silently orphaning whatever was on screen (confirmed live: reloading "/"
+            # twice created two different chip ids). Mirrors the load-copy redirect a few
+            # lines above for the same reason: index() already owns "resolve a request into
+            # a URL that names one specific chip."
+            if tab_arg in TABS:
+                return redirect(url_for("index", chip=chip_id, tab=tab_arg))
+            return redirect(url_for("index", chip=chip_id))
         return full_page(chip_id, doc, face=face, active_tab=active_tab)
 
     @app.get("/chip/<int:chip_id>/tab/<name>")
