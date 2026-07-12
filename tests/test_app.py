@@ -41,11 +41,17 @@ def _new_chip_id(store):
 
 
 def test_index_renders_full_page(client):
-    r = client.get("/")
+    r = client.get("/", follow_redirects=True)
     assert r.status_code == 200
     body = r.get_data(as_text=True)
     assert "General" in body and "Side A" in body and "Side B" in body
     assert "<svg" in body and 'id="canvas"' in body
+
+
+def test_index_bare_root_redirects_to_chip_id(client):
+    r = client.get("/")
+    assert r.status_code == 302
+    assert "/?chip=" in r.headers["Location"]
 
 
 def test_index_loads_existing_chip(client, store):
@@ -84,7 +90,7 @@ def test_index_deep_link_invalid_tab_falls_back_to_general(client, store):
 
 
 def test_index_no_tab_unchanged_behavior(client):
-    r = client.get("/")
+    r = client.get("/", follow_redirects=True)
     assert r.status_code == 200
     body = r.get_data(as_text=True)
     assert 'data-face="a"' in body
