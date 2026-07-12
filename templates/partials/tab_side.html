@@ -7,8 +7,8 @@
 
   {% if error %}<mark class="error">{{ error }}</mark>{% endif %}
 
-  <div class="segmented type-selector">
-    {% for t, label in [("none", "None"), ("qr", "QR Code"), ("text", "Text"), ("logo", "Logo")] %}
+  <div class="segmented type-selector" data-has-content="{{ 'true' if face.content else 'false' }}">
+    {% for t, label in [("qr", "QR Code"), ("text", "Text"), ("logo", "Logo")] %}
     <button hx-post="/chip/{{ chip_id }}/face/{{ f }}/type" hx-vals='{"type": "{{ t }}"}'
             hx-target="#sidebar-content" hx-indicator="#sidebar-spinner, #canvas-spinner"
             class="{{ 'active' if face.type == t }}">{{ label }}</button>

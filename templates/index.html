@@ -14,6 +14,9 @@
   {% include "partials/chip_name.html" %}
   <div class="topbar-actions">
     <span id="save-result"></span>
+    {# Plain navigation (not htmx -- bare / already creates+redirects to a fresh draft,
+       see app.py's index()), gated by confirm.js since it abandons the current chip. #}
+    <a href="/" role="button" class="secondary" data-confirm-new-chip title="Start a new chip">New</a>
     {# hx-include carries the live name input value, so Save-while-editing can't race
        the input's own blur-triggered /name post; /save falls back to doc name if empty. #}
     <button type="button" hx-post="/chip/{{ chip_id }}/save" hx-include="#chip-name"
