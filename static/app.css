@@ -415,7 +415,7 @@ main {
 
 .canvas-label {
     font-size: 10px;
-    color: #3a4566;
+    color: #5c6ea3;
     font-family: var(--pico-font-family-monospace, ui-monospace, monospace);
     text-transform: uppercase;
     letter-spacing: 0.06em;
