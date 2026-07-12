@@ -82,6 +82,7 @@ def test_transform_change_busts_cache(monkeypatch):
 
 def test_cache_isolated_from_caller_mutation():
     d = document.new_doc()
+    d["border"]["thickness_mm"] = 0.0  # isolate from the new default border
     d["faces"]["a"]["type"] = "qr"
     d["faces"]["a"]["content"] = {"url": "https://example.com"}
 
@@ -119,6 +120,7 @@ def test_border_present_both_faces_and_shrinks_content():
 
 def test_no_border_when_zero():
     d = document.new_doc()
+    d["border"]["thickness_mm"] = 0.0
     regs, _ = regions.face_regions(d, "a")
     assert "border" not in [r.name for r in regs]
 
@@ -365,7 +367,7 @@ def test_gear_polygon_mirror_symmetric(teeth):
 def test_gear_without_border_falls_back_to_circle_with_warning():
     d = document.new_doc()
     d["outline"] = {"shape": "gear", "teeth": 16, "depth_mm": 1.5}
-    # thickness_mm defaults to 0.0 -> no border ring exists for the gear to carve into
+    d["border"]["thickness_mm"] = 0.0  # explicit: no border ring exists for the gear to carve into
     regs, warnings = regions.face_regions(d, "a")
     assert "border" not in [r.name for r in regs]
     assert any("gear edge needs a border" in w for w in warnings)
@@ -429,12 +431,14 @@ def test_outline_shape_change_busts_cache():
 
 def test_type_none_is_bg_only():
     d = document.new_doc()  # default type == "none"
+    d["border"]["thickness_mm"] = 0.0
     regs, _ = regions.face_regions(d, "a")
     assert [r.name for r in regs] == ["bg"]
 
 
 def test_qr_face_has_fg_and_bg():
     d = document.new_doc()
+    d["border"]["thickness_mm"] = 0.0
     d["faces"]["a"]["type"] = "qr"
     d["faces"]["a"]["content"] = {"url": "https://example.com"}
     regs, _ = regions.face_regions(d, "a")
@@ -483,6 +487,7 @@ def test_qr_normal_url_no_hole_ceiling_warning():
 
 def test_empty_content_treated_as_none():
     d = document.new_doc()
+    d["border"]["thickness_mm"] = 0.0
     d["faces"]["a"]["type"] = "qr"
     d["faces"]["a"]["content"] = {}  # missing url -> treat as none
     regs, _ = regions.face_regions(d, "a")
