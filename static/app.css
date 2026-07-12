@@ -133,7 +133,8 @@ body {
     gap: 8px;
 }
 
-.topbar-actions>button {
+.topbar-actions>button,
+.topbar-actions>a[role="button"] {
     padding: 6px 14px;
     background: #121a2c;
     border: 1px solid #232d49;
@@ -145,7 +146,8 @@ body {
     margin: 0;
 }
 
-.topbar-actions>button:hover {
+.topbar-actions>button:hover,
+.topbar-actions>a[role="button"]:hover {
     background: #1a2336;
     color: #c2c9e3;
 }
