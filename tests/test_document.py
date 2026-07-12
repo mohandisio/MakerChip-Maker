@@ -19,10 +19,14 @@ def test_new_doc_defaults():
     doc = document.new_doc()
     assert doc["version"] == 1
     assert len(doc["palette"]) == 4
-    assert doc["heights"] == {"a": 0.6, "b": 0.6}
+    assert doc["palette"] == ["#FFFFFF", "#000000", "#808080", "#FFEB3B"]
+    assert doc["heights"] == {"a": 0.8, "b": 0.8}
     assert doc["faces"]["a"]["type"] == "none"
     assert doc["faces"]["b"]["type"] == "none"
-    assert doc["base_slot"] == 3
+    assert doc["base_slot"] == 2
+    assert doc["border"]["slot"] == 1
+    assert doc["border"]["thickness_mm"] == 3.0
+    assert doc["border"]["decoration"]["accent_slot"] == 3
 
 
 def test_new_doc_no_shared_mutable_state():
@@ -43,7 +47,7 @@ def test_normalize_fills_missing_keys():
     assert doc["name"] == "x"
     assert doc["version"] == 1
     assert len(doc["palette"]) == 4
-    assert doc["heights"] == {"a": 0.6, "b": 0.6}
+    assert doc["heights"] == {"a": 0.8, "b": 0.8}
     assert doc["faces"]["a"]["type"] == "none"
     assert doc["faces"]["b"]["transform"] == {"x": 0.0, "y": 0.0, "scale": 1.0}
 
@@ -177,9 +181,9 @@ def test_remove_slot_orphaned_region_remaps_and_warns():
 def test_remove_slot_shifts_indices_above_removed():
     doc = document.new_doc()
     doc = document.add_slot(doc, "#00FF00")  # 5 slots: 0,1,2,3,4
-    doc["faces"]["a"]["colors"]["fg"] = 3  # index above the one we'll remove (1)
+    doc["faces"]["a"]["colors"]["fg"] = 3  # index above the one we'll remove (0)
 
-    new_doc, warnings = document.remove_slot(doc, 1)
+    new_doc, warnings = document.remove_slot(doc, 0)
 
     assert len(new_doc["palette"]) == 4
     assert new_doc["faces"]["a"]["colors"]["fg"] == 2  # shifted down by 1
@@ -267,21 +271,21 @@ def test_geometry_key_differs_on_border_thickness():
 
 def test_new_doc_has_solid_decoration_default():
     doc = document.new_doc()
-    assert doc["border"]["decoration"] == {"style": "solid", "count": 12, "accent_slot": 2}
+    assert doc["border"]["decoration"] == {"style": "solid", "count": 12, "accent_slot": 3}
 
 
 def test_normalize_fills_decoration_on_old_doc():
     old = document.new_doc()
     del old["border"]["decoration"]  # simulate a pre-batch-6 saved doc
     doc = document.normalize(old)
-    assert doc["border"]["decoration"] == {"style": "solid", "count": 12, "accent_slot": 2}
+    assert doc["border"]["decoration"] == {"style": "solid", "count": 12, "accent_slot": 3}
 
 
 def test_normalize_deep_fills_partial_decoration():
     old = document.new_doc()
     old["border"]["decoration"] = {"style": "dots"}  # partial — count/accent_slot missing
     doc = document.normalize(old)
-    assert doc["border"]["decoration"] == {"style": "dots", "count": 12, "accent_slot": 2}
+    assert doc["border"]["decoration"] == {"style": "dots", "count": 12, "accent_slot": 3}
 
 
 def test_color_name_lookup():
@@ -427,11 +431,11 @@ def test_hex_to_rgb():
 
 
 def test_nearest_slot_exact_match():
-    palette = document.DEFAULT_PALETTE  # ["#000000", "#FFFFFF", "#FFD700", "#808080"]
-    assert document.nearest_slot((0, 0, 0), palette) == 0
-    assert document.nearest_slot((255, 255, 255), palette) == 1
-    assert document.nearest_slot((255, 215, 0), palette) == 2
-    assert document.nearest_slot((128, 128, 128), palette) == 3
+    palette = document.DEFAULT_PALETTE  # ["#FFFFFF", "#000000", "#808080", "#FFEB3B"]
+    assert document.nearest_slot((255, 255, 255), palette) == 0
+    assert document.nearest_slot((0, 0, 0), palette) == 1
+    assert document.nearest_slot((128, 128, 128), palette) == 2
+    assert document.nearest_slot((255, 235, 59), palette) == 3  # #FFEB3B exact
 
 
 def test_nearest_slot_tie_goes_to_lower_index():
@@ -442,9 +446,9 @@ def test_nearest_slot_tie_goes_to_lower_index():
 
 
 def test_nearest_slot_hand_checked_default_palette():
-    # (200,200,200) distances on the default palette: black 120000, white 9075,
-    # gold 43250, grey 15552 -> white (slot 1) wins
-    assert document.nearest_slot((200, 200, 200), document.DEFAULT_PALETTE) == 1
+    # (200,200,200) distances on the default palette: white 9075, black 120000,
+    # grey 15552, yellow 24131 -> white (slot 0) wins
+    assert document.nearest_slot((200, 200, 200), document.DEFAULT_PALETTE) == 0
 
 
 def test_nearest_slot_unchanged_with_eight_entry_palette():
@@ -452,7 +456,7 @@ def test_nearest_slot_unchanged_with_eight_entry_palette():
     # belong to an earlier slot (unchanged behavior at the new PALETTE_MAX ceiling)
     palette = document.DEFAULT_PALETTE + ["#FF0000", "#00FF00", "#0000FF", "#123456"]
     assert len(palette) == 8
-    assert document.nearest_slot((0, 0, 0), palette) == 0  # still black, slot 0
+    assert document.nearest_slot((0, 0, 0), palette) == 1  # still black, slot 1
     assert document.nearest_slot((255, 0, 0), palette) == 4  # exact match, new slot
 
 

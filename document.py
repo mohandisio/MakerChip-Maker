@@ -12,7 +12,7 @@ import hashlib
 import json
 
 VERSION = 1
-DEFAULT_PALETTE = ["#000000", "#FFFFFF", "#FFD700", "#808080"]
+DEFAULT_PALETTE = ["#FFFFFF", "#000000", "#808080", "#FFEB3B"]
 # Default 4 slots = one AMS unit; cap raised to 8 (Stage 5) = two AMS units. No index-mapping
 # constraint here — Bambu color-matches parts to the nearest loaded AMS filament rather than
 # mapping by slot index (CLAUDE.md "slot-order gotcha"), so 5-8 slots print fine as long as
@@ -103,16 +103,16 @@ def new_doc():
         "version": VERSION,
         "name": "my chip",
         "palette": list(DEFAULT_PALETTE),
-        "base_slot": 3,
+        "base_slot": 2,
         "border": {
-            "slot": 0,
-            "thickness_mm": 0.0,
-            # accent_slot 2 (gold in the default palette): contrasts the slot-0 black
+            "slot": 1,
+            "thickness_mm": 3.0,
+            # accent_slot 3 (yellow in the default palette): contrasts the slot-1 black
             # border, so picking any decoration style is immediately visible.
-            "decoration": {"style": "solid", "count": 12, "accent_slot": 2},
+            "decoration": {"style": "solid", "count": 12, "accent_slot": 3},
         },
         "outline": {"shape": "circle", "teeth": 16, "depth_mm": 1.5, "profile": "trapezoid"},
-        "heights": {"a": 0.6, "b": 0.6},
+        "heights": {"a": 0.8, "b": 0.8},
         "faces": {"a": _default_face(), "b": _default_face()},
     }
 
