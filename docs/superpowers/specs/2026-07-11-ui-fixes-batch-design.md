@@ -1,7 +1,8 @@
 # UI fixes batch — design
 
-Date: 2026-07-11. Branch: `ui-fixes`. Batch of 8 items reported from real hands-on use,
-same pattern as Stage 5 batches in `CLAUDE.md`. Grouped by root cause, not by report order.
+Date: 2026-07-11. Branch: `ui-fixes`. Batch of 11 items reported from real hands-on use
+(8 initial + 3 follow-up), same pattern as Stage 5 batches in `CLAUDE.md`. Grouped by
+root cause, not by report order.
 
 ## 1. Defaults (document.py)
 
@@ -165,6 +166,53 @@ applies to both).
   (`commit()` in canvas.js) are reused unchanged — the gizmo drag ends by calling the
   same `applyTransform` + `commit` path the old free-drag used, just with one axis
   clamped to its start value throughout the gesture.
+
+## 8. Palette editing broken while collapsed (app.css)
+
+Root cause confirmed by reading the CSS, not guessed: `.palette-editor.collapsed
+.preset-menu { display: none; }` ([app.css:715](static/app.css:715)) hides the preset
+menu unconditionally whenever the strip is collapsed — including for a slot the user just
+clicked open. The `<details>` element does open (native behavior), the menu is just
+invisible, so editing reads as "does nothing."
+
+Fix: in collapsed mode, an **open** slot's `.preset-menu` becomes a `position: absolute`
+popover anchored under its swatch (`top: 100%; left: 0; z-index` above the other
+swatches) instead of `display: none`. Closed slots in collapsed mode still show nothing,
+unchanged. This lets a user edit a color directly from the compact strip without first
+expanding the whole editor — no JS change, no markup change, CSS-only.
+
+## 9. Refresh silently discards the current chip (app.py)
+
+Found while investigating the "no New chip button" report — the actual bug is worse than
+missing a button. **Confirmed live**: loading bare `/` twice in a row created chip 135,
+then chip 136 — the URL bar never gains a `?chip=<id>` after the first auto-created
+draft, so *every* reload of `/` re-enters the `else` branch in `index()`
+([app.py:152-154](app.py:152)) and manufactures a brand-new blank draft. The old one
+isn't deleted, but it's orphaned — invisible in Gallery (saved-only list) and
+unreachable without guessing its id.
+
+Fix: once `index()` creates a fresh draft for a bare `/` request, redirect to
+`url_for("index", chip=chip_id)` (carrying `tab_arg` through exactly like the existing
+load-copy redirect a few lines below already does) instead of rendering `full_page`
+directly. After this, refreshing reloads the *same* draft via the existing `chip_arg`
+branch (`doc = load(chip_id)`) — no new draft, nothing lost. This is the real fix; it
+also makes a native `beforeunload` warning unnecessary (user decision: skip it — every
+edit already autopersists via htmx POST, so once the URL pins the draft id, refresh has
+no data-loss risk left to warn about, and the browser dialog can't be styled to match our
+alerts anyway, a hard platform limit since ~2016).
+
+## 10. "New chip" button (topbar + confirm)
+
+Add a "New" button to the topbar, next to Save/Gallery/Export (`index.html`'s existing
+button cluster). It links to bare `/` — which, after fix #9, is still exactly "create and
+open a fresh draft," just no longer accidentally reachable via refresh.
+
+Because navigating away *does* abandon the current draft (recoverable only if it was
+explicitly Saved to Gallery), this goes through the same in-app confirm component built
+for item 6's type-switch warning ("start a new chip? Side A/B content on this one will
+stay saved in the database but won't be reachable from the UI unless you Save it to the
+gallery first — continue or cancel"). One shared confirm-dialog component, two call
+sites (type-switch, new-chip) — no need for two separate implementations.
 
 ## Explicitly out of scope for this batch
 
