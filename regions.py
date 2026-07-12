@@ -21,9 +21,18 @@ Invariants (tested): (a) preview drag math == bake math (same transform numbers)
 (b) no double-transform (SVG built from local, not geom), (c) bg/border computed against
 the transformed content.
 
-Cache: module-level insertion-ordered LRU keyed by document.geometry_key(doc, face)
-(colors excluded) -> recolor is a cache HIT and never re-calls inputs.*. Cap 32.
-Not thread-safe; acceptable for a single-user local server.
+Cache: TWO module-level insertion-ordered LRUs, both cap 32, sharing the `_cache_get`/
+`_cache_put` helpers (parameterized on which dict). `_cache` is keyed by
+document.geometry_key(doc, face) (colors excluded) -> recolor is a cache HIT and never
+re-calls inputs.*. `_content_cache` is keyed by JUST (face, type, content) — explicitly
+NOT transform/border/outline, none of which affect raw local content extraction — so
+`max_content_scale` (the dynamic scale-ceiling, Stage 5 ui-fixes) can read local content
+geometry via `_content_local_cached` without going through the transform-keyed `_cache`
+and its full `_compute()` pipeline. This matters because `max_content_scale` is called on
+every `/transform` POST (drag release, wheel-debounce tick — the hottest path in the
+app): routing it through `_cache` would bust that cache on every distinct transform value
+and force a full re-extraction (QR/text/image) on every drag tick. `clear_cache()` clears
+both. Not thread-safe; acceptable for a single-user local server.
 """
 
 import math
@@ -44,24 +53,29 @@ Region = namedtuple("Region", ["name", "geom", "local"])
 _MIN_CONTENT_R = 2.0  # smallest sensible content radius; border can't eat past this
 _CACHE_CAP = 32
 _cache = OrderedDict()  # geometry_key -> (regions, warnings)
+_CONTENT_CACHE_CAP = 32
+_content_cache = OrderedDict()  # (face, type, content items) -> ([(name, geom)], meta)
 
 
 def clear_cache():
+    """Clear both module caches (see module docstring): the full per-face geometry
+    cache (`_cache`) and the raw local-content cache (`_content_cache`)."""
     _cache.clear()
+    _content_cache.clear()
 
 
-def _cache_get(key):
-    if key in _cache:
-        _cache.move_to_end(key)  # mark most-recently-used
-        return _cache[key]
+def _cache_get(cache, key):
+    if key in cache:
+        cache.move_to_end(key)  # mark most-recently-used
+        return cache[key]
     return None
 
 
-def _cache_put(key, value):
-    _cache[key] = value
-    _cache.move_to_end(key)
-    while len(_cache) > _CACHE_CAP:
-        _cache.popitem(last=False)  # evict oldest
+def _cache_put(cache, key, value, cap):
+    cache[key] = value
+    cache.move_to_end(key)
+    while len(cache) > cap:
+        cache.popitem(last=False)  # evict oldest
 
 
 def _content_local(doc, face, store):
@@ -105,6 +119,27 @@ def _content_local(doc, face, store):
             pairs, _suggestions = inputs.image_regions(data, n_colors=content.get("n_colors", 4))
         return pairs, {}
     raise inputs.InputError(f"unknown face type {ftype!r}")
+
+
+def _content_key(doc, face):
+    """Cache key for `_content_local_cached`: JUST (face, type, content) — deliberately
+    excludes transform/border/outline/colors, none of which affect raw local content
+    extraction (see module docstring)."""
+    f = doc["faces"][face]
+    content = f.get("content") or {}
+    return (face, f["type"], tuple(sorted(content.items())))
+
+
+def _content_local_cached(doc, face, store):
+    """`_content_local`, cached on `_content_key` (not geometry_key) so callers that only
+    need raw local content geometry — currently just `max_content_scale` — never bust on a
+    transform/border/outline change and never trigger `_compute`'s full pipeline."""
+    key = _content_key(doc, face)
+    hit = _cache_get(_content_cache, key)
+    if hit is None:
+        hit = _content_local(doc, face, store)
+        _cache_put(_content_cache, key, hit, _CONTENT_CACHE_CAP)
+    return hit
 
 
 def _polys_only(geom):
@@ -675,10 +710,24 @@ def max_content_scale(doc, face, store=None):
     conservative upper bound on its true farthest point: the farthest point of any shape
     within its own bbox is always at one of the 4 corners (max of a convex function over a
     convex polytope), so this can only be mildly conservative for non-square shapes, never
-    unsafe. Falls back to document.SCALE_MAX for an empty/degenerate face."""
-    regs, _warnings = face_regions(doc, face, store)
-    skip = {"bg", "border", "border_accent"}
-    local_geoms = [r.local for r in regs if r.name not in skip and not r.local.is_empty]
+    unsafe. Falls back to document.SCALE_MAX for an empty/degenerate face.
+
+    Reads raw LOCAL content geometry via `_content_local_cached` (NOT `face_regions`):
+    this function only ever needs the untransformed, unclipped content bbox, so routing it
+    through `face_regions`'s geometry_key-keyed cache would bust on every distinct
+    transform value and force a full `_compute()` (QR/text/image re-extraction) on every
+    /transform POST — the highest-frequency interaction in the app (drag release,
+    wheel-debounce tick). The raw geometry is also unclipped-to-content-area, which is
+    still a valid, if marginally more conservative, bound — consistent with this
+    function's own "conservative, never unsafe" design. Auto-repair-and-warn policy (see
+    validate.py/effective_outline): a raw-extraction failure (e.g. logo face with no store,
+    blank text) falls back to document.SCALE_MAX rather than raising, matching every other
+    best-effort helper in this module."""
+    try:
+        raw, _meta = _content_local_cached(doc, face, store)
+    except inputs.InputError:
+        return document.SCALE_MAX
+    local_geoms = [geom for _name, geom in raw if not geom.is_empty]
     if not local_geoms:
         return document.SCALE_MAX
     union = unary_union(local_geoms) if len(local_geoms) > 1 else local_geoms[0]
@@ -805,10 +854,10 @@ def face_regions(doc, face, store=None):
     """
     doc = document.normalize(doc)
     key = document.geometry_key(doc, face)
-    hit = _cache_get(key)
+    hit = _cache_get(_cache, key)
     if hit is None:
         hit = _compute(doc, face, store)
-        _cache_put(key, hit)
+        _cache_put(_cache, key, hit, _CACHE_CAP)
     regions, warnings = hit
     # shallow copies: callers mutating the returned lists must not corrupt the cache
     return list(regions), list(warnings)

@@ -902,11 +902,13 @@ def test_max_content_scale_exact_math(monkeypatch):
 
     # local bbox corners at (+-8, +-6) -> farthest-corner radius = hypot(8, 6) = 10
     fake_local = box(-8, -6, 8, 6)
-    fake_regions = [
-        regions.Region("fg", fake_local, fake_local),
-        regions.Region("bg", fake_local, fake_local),
-    ]
-    monkeypatch.setattr(regions, "face_regions", lambda doc, face, store=None: (fake_regions, []))
+    # max_content_scale reads raw local content via _content_local_cached (NOT
+    # face_regions) so it never busts on a transform change — monkeypatch the raw
+    # _content_local it wraps, shaped like the real thing: ([(name, geom)], meta).
+    monkeypatch.setattr(
+        regions, "_content_local", lambda doc, face, store: ([("fg", fake_local)], {})
+    )
+    regions.clear_cache()
 
     ms = regions.max_content_scale(d, "a")
     assert ms == pytest.approx(2.0)  # content_area radius 20 / local_radius 10

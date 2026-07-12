@@ -41,7 +41,7 @@ def register(app, store):
     def preview_ctx(chip_id):
         doc = store.get_chip(chip_id)
         regs, _warnings = regions.face_regions(doc, "a", store)
-        return svgrender.canvas_context(doc, "a", regs)
+        return svgrender.canvas_context(doc, "a", regs, store)
 
     def gallery_entries():
         entries = []

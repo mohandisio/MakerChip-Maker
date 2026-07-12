@@ -85,7 +85,7 @@ def create_app(db_path="makerchips.db"):
     def canvas_ctx(chip_id, doc, face, oob):
         """Build the canvas partial context + warnings for `face`."""
         regs, warnings = regions.face_regions(doc, face, store)
-        ctx = svgrender.canvas_context(doc, face, regs)
+        ctx = svgrender.canvas_context(doc, face, regs, store)
         return {"chip_id": chip_id, "ctx": ctx, "warnings": warnings, "oob": oob}
 
     def oob_canvas(chip_id, doc, face):

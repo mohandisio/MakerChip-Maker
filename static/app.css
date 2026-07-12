@@ -406,7 +406,11 @@ main {
 }
 
 .gizmo {
-    cursor: pointer;
+    cursor: grab;
+}
+
+.gizmo:active {
+    cursor: grabbing;
 }
 
 .canvas-label {
