@@ -916,4 +916,7 @@ def test_max_content_scale_exact_math(monkeypatch):
     regions.clear_cache()
 
     ms = regions.max_content_scale(d, "a")
-    assert ms == pytest.approx(2.0)  # content_area radius 20 / local_radius 10
+    # (content radius 20 - 0.05 tangency margin) / local_radius 10 = 1.995, floored to
+    # 2dp -> 1.99 (floor, not round: the display value must never round back up past
+    # the true tangency; see _SCALE_CEILING_MARGIN)
+    assert ms == pytest.approx(1.99)

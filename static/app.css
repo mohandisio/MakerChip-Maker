@@ -238,7 +238,7 @@ body {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 288px 1fr;
+    grid-template-columns: 330px 1fr;
     gap: 0;
     padding: 0;
 }
@@ -307,6 +307,10 @@ body {
 #sidebar label {
     font-size: 14px;
     color: #6c7699;
+}
+
+#sidebar [type="file"]::file-selector-button {
+    font-size: 0.82rem;
 }
 
 /* wireframe reserves accent-blue for Export; sidebar actions are quiet ghost buttons.
@@ -726,7 +730,8 @@ button.remove-slot:hover {
 .palette-editor.collapsed {
     flex-direction: row;
     flex-wrap: wrap;
-    position: relative; /* anchors the open slot's absolutely-positioned popover */
+    position: relative;
+    /* anchors the open slot's absolutely-positioned popover */
 }
 
 .palette-editor.collapsed .palette-slot {

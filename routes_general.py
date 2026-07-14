@@ -9,6 +9,7 @@ import re
 from flask import abort, render_template, request
 
 import document
+import regions
 
 FACES = ("a", "b")
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -115,6 +116,15 @@ def register(app, store, *, oob_canvas):
                 "thickness_mm": thickness,
                 "decoration": {"style": style, "count": count, "accent_slot": accent_slot},
             }
+            # A thicker border shrinks the content area and can drop a face's no-clip
+            # scale ceiling below its stored scale — re-clamp both faces (same
+            # auto-repair rule as routes_face's fit_scale_to_ceiling; no-op for logo
+            # faces and whenever the ceiling still clears the stored scale).
+            for face_letter in FACES:
+                t = doc["faces"][face_letter]["transform"]
+                ceiling = regions.max_content_scale(doc, face_letter, store)
+                if t["scale"] > ceiling:
+                    t["scale"] = ceiling
             # accent_slot alone is color-only (geometry_key excludes it — see document.py),
             # but the border/border_accent regions are real canvas content either way, so
             # this whole block always OOBs the canvas (cheap: cache HIT when only the

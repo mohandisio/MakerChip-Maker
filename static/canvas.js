@@ -73,7 +73,10 @@
 
   function buildGizmo(content) {
     removeGizmo();
-    const flipGroup = content.parentElement; // <g transform="scale(1,-1)">
+    // append to the flip group, NOT content.parentElement — the parent is now the static
+    // clip wrapper (canvas.html #content-clip), which would clip the handles at the
+    // content-area edge exactly when the user needs them (content near/past the border).
+    const flipGroup = document.getElementById("canvas-flip") || content.parentElement;
     const x = parseFloat(content.dataset.x || "0");
     const y = parseFloat(content.dataset.y || "0");
     const g = document.createElementNS(NS, "g");

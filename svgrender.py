@@ -108,4 +108,7 @@ def canvas_context(doc, face, regions, store=None):
         "outline_shape": outline_cfg["shape"],
         "outline_d": outline_d,
         "max_scale": regions_mod.max_content_scale(doc, face, store),
+        # clip radius for the canvas content group: logo faces zoom-crop freely (Stage 5
+        # triage), so the preview must clip at the content-area edge exactly like bake does
+        "content_r": regions_mod.content_radius(doc),
     }

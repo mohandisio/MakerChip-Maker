@@ -190,6 +190,22 @@ def test_remove_slot_shifts_indices_above_removed():
     assert warnings == []
 
 
+def test_remove_slot_remaps_accent_slot():
+    # accent_slot was the one slot reference remove_slot forgot: a stale out-of-range
+    # index crashed svgrender's palette[slot] with an unhandled 500 (code-review find)
+    doc = document.new_doc()
+    doc = document.add_slot(doc, "#00FF00")  # 5 slots
+    doc["border"]["decoration"] = {"style": "dashes", "count": 12, "accent_slot": 4}
+
+    new_doc, warnings = document.remove_slot(doc, 4)
+    assert new_doc["border"]["decoration"]["accent_slot"] == 0  # orphan -> slot 0
+    assert any("accent_slot" in w for w in warnings)
+
+    doc["border"]["decoration"]["accent_slot"] = 4
+    new_doc, warnings = document.remove_slot(doc, 1)
+    assert new_doc["border"]["decoration"]["accent_slot"] == 3  # shifted down past removal
+
+
 def test_remove_slot_does_not_mutate_input():
     doc = document.new_doc()
     doc = document.add_slot(doc, "#00FF00")

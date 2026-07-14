@@ -40,9 +40,9 @@ def _seed_logo_colors(pairs, suggestions, palette):
         rgb = suggestions.get(name)
         colors[name] = document.nearest_slot(rgb, palette) if rgb else 0
     # "bg" has no suggested rgb (regions.py computes it as content-area minus content) --
-    # always default it to slot 1 (the default palette's white slot) rather than trying to
-    # infer a "background-ish" color; keeps this simple and matches QR/text's bg=slot 1.
-    colors["bg"] = 1
+    # always default it to slot 0 (the default palette's white slot) rather than trying to
+    # infer a "background-ish" color; keeps this simple and matches QR/text's bg=slot 0.
+    colors["bg"] = 0
     return colors
 
 
@@ -99,6 +99,17 @@ def register(app, store, *, oob_canvas):
             "partials/transform_inputs.html", chip_id=chip_id, doc=doc, f=face, error=error
         )
 
+    def fit_scale_to_ceiling(doc, face):
+        """Clamp the face's stored scale to its no-clip ceiling after content changes.
+        Without this, new content is born clipped: e.g. a fresh QR's fit box exceeds a
+        3mm-bordered content area at the default scale 1.0, so it PREVIEWED whole but
+        BAKED with clipped corners (finder patterns!) unless the user happened to touch
+        the scale control (/transform, the only other place the ceiling is enforced)."""
+        t = doc["faces"][face]["transform"]
+        ceiling = regions.max_content_scale(doc, face, store)
+        if t["scale"] > ceiling:
+            t["scale"] = ceiling
+
     @app.post("/chip/<int:chip_id>/face/<f>/type")
     def face_type(chip_id, f):
         check_face(f)
@@ -131,8 +142,11 @@ def register(app, store, *, oob_canvas):
                 return render_error_side(chip_id, doc, f, "enter a URL or string for the QR code")
             face["content"] = {"url": url}
             face["colors"] = face.get("colors") or {}
-            face["colors"].setdefault("fg", 0)
-            face["colors"].setdefault("bg", 1)
+            # slot 1 = black, slot 0 = white in the default palette (Stage 5 reorder):
+            # dark content on a light field, the expected default for a scannable QR
+            face["colors"].setdefault("fg", 1)
+            face["colors"].setdefault("bg", 0)
+            fit_scale_to_ceiling(doc, f)
             store.update_doc(chip_id, doc)
             return render_side(chip_id, doc, f)  # owns the InputError catch
 
@@ -148,8 +162,10 @@ def register(app, store, *, oob_canvas):
             size = min(max(size, TEXT_SIZE_MIN), TEXT_SIZE_MAX)
             face["content"] = {"text": text, "font": font, "size": size}
             face["colors"] = face.get("colors") or {}
-            face["colors"].setdefault("fg", 0)
-            face["colors"].setdefault("bg", 1)
+            # slot 1 = black, slot 0 = white (same dark-on-light default as QR)
+            face["colors"].setdefault("fg", 1)
+            face["colors"].setdefault("bg", 0)
+            fit_scale_to_ceiling(doc, f)
             store.update_doc(chip_id, doc)
             return render_side(chip_id, doc, f)  # owns the InputError catch (blank text)
 

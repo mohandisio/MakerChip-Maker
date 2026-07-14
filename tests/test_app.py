@@ -18,6 +18,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent))  # project root, pre-package layout
 
 import document
+import regions
 from app import create_app
 from store import Store
 
@@ -135,7 +136,7 @@ def test_same_type_post_is_noop_and_keeps_content(client, store):
     assert r.status_code == 200
     doc = store.get_chip(cid)
     assert doc["faces"]["a"]["content"]["url"] == "https://example.com"
-    assert doc["faces"]["a"]["colors"] == {"fg": 0, "bg": 1}
+    assert doc["faces"]["a"]["colors"] == {"fg": 1, "bg": 0}
 
 
 def test_qr_content_end_to_end(client, store):
@@ -149,7 +150,7 @@ def test_qr_content_end_to_end(client, store):
     doc = store.get_chip(cid)
     assert doc["faces"]["a"]["content"]["url"] == "https://example.com"
     # default colors set
-    assert doc["faces"]["a"]["colors"] == {"fg": 0, "bg": 1}
+    assert doc["faces"]["a"]["colors"] == {"fg": 1, "bg": 0}
 
 
 def test_qr_empty_url_422(client, store):
@@ -173,7 +174,7 @@ def test_text_content_end_to_end(client, store):
     doc = store.get_chip(cid)
     face = doc["faces"]["a"]
     assert face["content"] == {"text": "hi", "font": "DejaVu Sans", "size": 12.0}
-    assert face["colors"] == {"fg": 0, "bg": 1}
+    assert face["colors"] == {"fg": 1, "bg": 0}
 
 
 def test_text_blank_422(client, store):
@@ -248,8 +249,8 @@ def test_logo_content_end_to_end(client, store, png_bytes):
     assert "asset" in face["content"] and face["content"]["asset"]
     assert "bg" in face["colors"]
     assert any(k.startswith("img") for k in face["colors"])
-    # bg always defaults to slot 1 (see app.py why-comment)
-    assert face["colors"]["bg"] == 1
+    # bg always defaults to slot 0 (white in the reordered default palette)
+    assert face["colors"]["bg"] == 0
 
 
 def test_logo_no_file_422(client, store):
@@ -384,7 +385,7 @@ def test_svg_logo_content_end_to_end(client, store, svg_bytes):
     assert "asset" in face["content"] and face["content"]["asset"]
     assert "bg" in face["colors"]
     assert any(k.startswith("img") for k in face["colors"])
-    assert face["colors"]["bg"] == 1
+    assert face["colors"]["bg"] == 0
 
 
 def test_svg_logo_unparseable_422(client, store):
@@ -541,8 +542,6 @@ def test_transform_scale_clamped(client, store):
     # server clamps to the DYNAMIC per-content ceiling (not just the flat SCALE_MAX):
     # the HTML max= and canvas.js wheel clamp mirror this number, but a typed value or
     # direct POST bypasses both — the route is the real gate.
-    import regions
-
     cid = _new_chip_id(store)
     _seed_qr(client, cid)
     client.post(
@@ -564,6 +563,51 @@ def test_transform_scale_blank_face_still_clamps_to_global_max(client, store):
     )
     doc = store.get_chip(cid)
     assert doc["faces"]["a"]["transform"]["scale"] == document.SCALE_MAX
+
+
+def test_content_creation_clamps_scale_to_ceiling(client, store):
+    # a fresh QR's fit box exceeds a 3mm-bordered content area at the default scale
+    # 1.0 — content creation must clamp to the no-clip ceiling, or the chip previews
+    # whole but bakes with clipped corners (the QR triage's "born clipped" bug)
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    doc = store.get_chip(cid)
+    ceiling = regions.max_content_scale(doc, "a", store)
+    assert ceiling < 1.0  # default 3mm border: QR ceiling is genuinely below 1.0
+    assert doc["faces"]["a"]["transform"]["scale"] == ceiling
+
+
+def test_logo_faces_scale_freely_to_global_max(client, store, png_bytes):
+    # triage decision: images zoom-crop freely up to SCALE_MAX (clipping is the
+    # feature); the old no-clip bound capped every PNG at ~0.63 on a default chip
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "logo"})
+    client.post(
+        f"/chip/{cid}/face/a/content",
+        data={"file": (io.BytesIO(png_bytes()), "logo.png"), "n_colors": "2"},
+        content_type="multipart/form-data",
+    )
+    doc = store.get_chip(cid)
+    assert regions.max_content_scale(doc, "a", store) == document.SCALE_MAX
+    client.post(
+        f"/chip/{cid}/face/a/transform",
+        data={"x": "0", "y": "0", "scale": "3.0", "source": "canvas"},
+    )
+    assert store.get_chip(cid)["faces"]["a"]["transform"]["scale"] == document.SCALE_MAX
+
+
+def test_border_thickening_reclamps_face_scale(client, store):
+    # thickening the border shrinks the content area — a stored scale above the new
+    # ceiling must be re-clamped or the chip silently bakes clipped (general route)
+    cid = _new_chip_id(store)
+    _seed_qr(client, cid)
+    client.post(
+        f"/chip/{cid}/general",
+        data={"border_thickness": "8.0", "border_slot": "1", "face": "a"},
+    )
+    doc = store.get_chip(cid)
+    ceiling = regions.max_content_scale(doc, "a", store)
+    assert doc["faces"]["a"]["transform"]["scale"] <= ceiling
 
 
 def test_transform_xy_clamped(client, store):
@@ -637,7 +681,9 @@ def test_canvas_has_transform_data_attrs(client, store):
     assert "data-transform-url=" in body
     assert 'data-x="0.0"' in body
     assert 'data-y="0.0"' in body
-    assert 'data-scale="1.0"' in body
+    # content creation clamps scale to the face's no-clip ceiling (fit_scale_to_ceiling)
+    ceiling = regions.max_content_scale(store.get_chip(cid), "a", store)
+    assert f'data-scale="{ceiling}"' in body
 
 
 # --- /chip/<id>/name: topbar click-to-edit rename (Stage 5 ui-fixes) ------------------

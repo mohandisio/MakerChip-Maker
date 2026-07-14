@@ -225,6 +225,9 @@ def remove_slot(doc, index):
 
     new["base_slot"] = remap(new["base_slot"], "base_slot")
     new["border"]["slot"] = remap(new["border"]["slot"], "border.slot")
+    new["border"]["decoration"]["accent_slot"] = remap(
+        new["border"]["decoration"]["accent_slot"], "border.decoration.accent_slot"
+    )
     for f in ("a", "b"):
         colors = new["faces"][f]["colors"]
         for region, slot in list(colors.items()):
