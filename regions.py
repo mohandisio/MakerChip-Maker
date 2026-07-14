@@ -55,13 +55,17 @@ _CACHE_CAP = 32
 _cache = OrderedDict()  # geometry_key -> (regions, warnings)
 _CONTENT_CACHE_CAP = 32
 _content_cache = OrderedDict()  # (face, type, content items) -> ([(name, geom)], meta)
+_MAX_SCALE_CACHE_CAP = 32
+_max_scale_cache = OrderedDict()  # (content key, border thickness) -> float ceiling
 
 
 def clear_cache():
-    """Clear both module caches (see module docstring): the full per-face geometry
-    cache (`_cache`) and the raw local-content cache (`_content_cache`)."""
+    """Clear all module caches (see module docstring): the full per-face geometry
+    cache (`_cache`), the raw local-content cache (`_content_cache`), and the scale-
+    ceiling cache (`_max_scale_cache`)."""
     _cache.clear()
     _content_cache.clear()
+    _max_scale_cache.clear()
 
 
 def _cache_get(cache, key):
@@ -722,7 +726,22 @@ def max_content_scale(doc, face, store=None):
     function's own "conservative, never unsafe" design. Auto-repair-and-warn policy (see
     validate.py/effective_outline): a raw-extraction failure (e.g. logo face with no store,
     blank text) falls back to document.SCALE_MAX rather than raising, matching every other
-    best-effort helper in this module."""
+    best-effort helper in this module.
+
+    The final ceiling is itself memoized (`_max_scale_cache`, keyed on content + border
+    thickness — the only inputs the number depends on): one request commonly computes it
+    twice (canvas_context AND transform_inputs.html's jinja global), and each uncached
+    call redoes a unary_union plus a fresh 512-vertex content-circle buffer."""
+    key = (_content_key(doc, face), doc["border"]["thickness_mm"])
+    hit = _cache_get(_max_scale_cache, key)
+    if hit is not None:
+        return hit
+    ceiling = _max_content_scale_uncached(doc, face, store)
+    _cache_put(_max_scale_cache, key, ceiling, _MAX_SCALE_CACHE_CAP)
+    return ceiling
+
+
+def _max_content_scale_uncached(doc, face, store):
     try:
         raw, _meta = _content_local_cached(doc, face, store)
     except inputs.InputError:

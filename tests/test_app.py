@@ -124,6 +124,20 @@ def test_type_switch_resets_content(client, store):
     assert doc["faces"]["a"]["colors"] == {}
 
 
+def test_same_type_post_is_noop_and_keeps_content(client, store):
+    # /type must be idempotent for a same-type POST: confirm.js no-ops the click
+    # client-side, but the route is the real gate (direct POSTs, JS unavailable) —
+    # falling through to the reset would silently wipe applied content.
+    cid = _new_chip_id(store)
+    client.post(f"/chip/{cid}/face/a/type", data={"type": "qr"})
+    client.post(f"/chip/{cid}/face/a/content", data={"url": "https://example.com"})
+    r = client.post(f"/chip/{cid}/face/a/type", data={"type": "qr"})
+    assert r.status_code == 200
+    doc = store.get_chip(cid)
+    assert doc["faces"]["a"]["content"]["url"] == "https://example.com"
+    assert doc["faces"]["a"]["colors"] == {"fg": 0, "bg": 1}
+
+
 def test_qr_content_end_to_end(client, store):
     cid = _new_chip_id(store)
     client.post(f"/chip/{cid}/face/a/type", data={"type": "qr"})
@@ -470,9 +484,11 @@ def _seed_qr(client, cid, f="a"):
 def test_transform_canvas_source_persists_and_skips_canvas(client, store):
     cid = _new_chip_id(store)
     _seed_qr(client, cid)
+    # scale 0.5 stays below the QR content's dynamic ceiling — this test is about
+    # persistence + skipping canvas markup, not clamping (which has its own tests)
     r = client.post(
         f"/chip/{cid}/face/a/transform",
-        data={"x": "1.234", "y": "-2.345", "scale": "1.5", "source": "canvas"},
+        data={"x": "1.234", "y": "-2.345", "scale": "0.5", "source": "canvas"},
     )
     assert r.status_code == 200
     body = r.get_data(as_text=True)
@@ -480,7 +496,7 @@ def test_transform_canvas_source_persists_and_skips_canvas(client, store):
     assert 'id="canvas-wrap"' not in body  # no canvas markup on canvas-source commit
     doc = store.get_chip(cid)
     t = doc["faces"]["a"]["transform"]
-    assert t == {"x": 1.23, "y": -2.35, "scale": 1.5}
+    assert t == {"x": 1.23, "y": -2.35, "scale": 0.5}
 
 
 def test_transform_numeric_source_includes_oob_canvas(client, store):
@@ -522,6 +538,11 @@ def test_transform_numeric_source_max_scale_is_dynamic_not_hardcoded(client, sto
 
 
 def test_transform_scale_clamped(client, store):
+    # server clamps to the DYNAMIC per-content ceiling (not just the flat SCALE_MAX):
+    # the HTML max= and canvas.js wheel clamp mirror this number, but a typed value or
+    # direct POST bypasses both — the route is the real gate.
+    import regions
+
     cid = _new_chip_id(store)
     _seed_qr(client, cid)
     client.post(
@@ -529,7 +550,20 @@ def test_transform_scale_clamped(client, store):
         data={"x": "0", "y": "0", "scale": "99", "source": "canvas"},
     )
     doc = store.get_chip(cid)
-    assert doc["faces"]["a"]["transform"]["scale"] == 3.0
+    ceiling = regions.max_content_scale(doc, "a", store)
+    assert ceiling < document.SCALE_MAX  # QR content on a bordered disc: real ceiling
+    assert doc["faces"]["a"]["transform"]["scale"] == ceiling
+
+
+def test_transform_scale_blank_face_still_clamps_to_global_max(client, store):
+    # no content -> ceiling degrades to SCALE_MAX, preserving the old flat-cap behavior
+    cid = _new_chip_id(store)
+    client.post(
+        f"/chip/{cid}/face/a/transform",
+        data={"x": "0", "y": "0", "scale": "99", "source": "canvas"},
+    )
+    doc = store.get_chip(cid)
+    assert doc["faces"]["a"]["transform"]["scale"] == document.SCALE_MAX
 
 
 def test_transform_xy_clamped(client, store):

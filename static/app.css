@@ -586,30 +586,40 @@ main {
     padding: 0;
 }
 
-.palette-slot summary {
+/* custom-<details> summary shell shared by the palette slots and the .dd dropdowns —
+   one place owns the flex layout + suppressing Pico's native details marker/chevron.
+   Per-component rules carry only the real differences (gap, border, radius, font). */
+.palette-slot summary,
+.dd summary {
     display: flex;
     align-items: center;
-    gap: 10px;
     padding: 8px 10px;
     background: #0c1220;
-    border: 1px solid #1c2538;
-    border-radius: 8px;
     cursor: pointer;
     list-style: none;
     color: #dde3f5;
 }
 
-.palette-slot summary::-webkit-details-marker {
+.palette-slot summary::-webkit-details-marker,
+.dd summary::-webkit-details-marker {
     display: none;
 }
 
-.palette-slot summary::after {
+.palette-slot summary::after,
+.dd summary::after {
     display: none;
     /* Pico's accordion chevron */
 }
 
-.palette-slot summary:hover {
+.palette-slot summary:hover,
+.dd summary:hover {
     border-color: #2b365f;
+}
+
+.palette-slot summary {
+    gap: 10px;
+    border: 1px solid #1c2538;
+    border-radius: 8px;
 }
 
 .palette-slot[open] summary {
@@ -781,31 +791,13 @@ input[type="range"] {
     /* anchor for the floating .dd-menu */
 }
 
+/* shell (flex/marker-suppression/hover) comes from the grouped rules next to
+   .palette-slot summary above; only the .dd-specific differences live here. */
 .dd summary {
-    display: flex;
-    align-items: center;
     gap: 8px;
-    padding: 8px 10px;
-    background: #0c1220;
     border: 1px solid #232d49;
     border-radius: 6px;
-    cursor: pointer;
-    list-style: none;
-    color: #dde3f5;
     font-size: 14px;
-}
-
-.dd summary::-webkit-details-marker {
-    display: none;
-}
-
-.dd summary::after {
-    display: none;
-    /* Pico's accordion chevron */
-}
-
-.dd summary:hover {
-    border-color: #2b365f;
 }
 
 .dd[open] summary {
@@ -1055,9 +1047,11 @@ mark.warnings span {
     /* drag-orbit, Stage 5 batch 10 -- thumb3d.js swaps to "grabbing" mid-drag */
 }
 
-/* gallery modal (Stage 5): overlay + card grid with side-A SVG previews. Chrome lives in
-   gallery_modal.html (outside #gallery-list) so delete's in-place list swap keeps it. */
-.gallery-overlay {
+/* modal shell shared by the gallery modal and the confirm dialog (grouped selectors:
+   one place owns the overlay/panel look; per-modal rules below carry only size/padding).
+   Both sit under .thumb3d-overlay (1000); no two of these ever open together. */
+.gallery-overlay,
+.confirm-overlay {
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.6);
@@ -1065,18 +1059,23 @@ mark.warnings span {
     align-items: center;
     justify-content: center;
     z-index: 900;
-    /* under .thumb3d-overlay (1000); they never open together anyway */
 }
 
+.gallery-panel,
+.confirm-panel {
+    background: #0e1422;
+    border: 1px solid #232d49;
+    border-radius: 10px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+/* gallery modal (Stage 5): overlay + card grid with side-A SVG previews. Chrome lives in
+   gallery_modal.html (outside #gallery-list) so delete's in-place list swap keeps it. */
 .gallery-panel {
     width: min(720px, 90vw);
     max-height: 80vh;
     overflow-y: auto;
-    background: #0e1422;
-    border: 1px solid #232d49;
-    border-radius: 10px;
     padding: 14px 18px 18px;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
 }
 
 .gallery-panel-head {
@@ -1232,24 +1231,10 @@ mark.warnings span {
 }
 
 /* shared confirm dialog (Stage 5 ui-fixes): type-switch guard + New-chip button.
-   Mirrors .gallery-overlay/.gallery-panel's palette and layering. */
-.confirm-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 900;
-}
-
+   Overlay/panel shell comes from the grouped modal rules next to .gallery-overlay. */
 .confirm-panel {
     width: min(420px, 90vw);
-    background: #0e1422;
-    border: 1px solid #232d49;
-    border-radius: 10px;
     padding: 18px;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
 }
 
 .confirm-message {

@@ -126,6 +126,14 @@ def create_app(db_path="makerchips.db"):
         active_tab = tab_arg if tab_arg in TABS else "general"
         face = active_tab if active_tab in ("a", "b") else "a"
 
+        def redirect_to_chip(chip_id):
+            # Only a VALID `tab` survives alongside the chip id — no blanket param
+            # passthrough, but a deep-linked tab should keep pointing at the same side
+            # after the redirect (else &tab=b silently reverts to General).
+            if tab_arg in TABS:
+                return redirect(url_for("index", chip=chip_id, tab=tab_arg))
+            return redirect(url_for("index", chip=chip_id))
+
         chip_arg = request.args.get("chip")
         if chip_arg:
             try:
@@ -146,26 +154,17 @@ def create_app(db_path="makerchips.db"):
                 abort(404)
             if not meta["is_draft"]:
                 chip_id = store.create_draft(doc)
-                doc = store.get_chip(chip_id)
-                # Only `tab` survives the redirect alongside the new chip id — still no
-                # blanket param passthrough, but a deep-linked tab should keep pointing at
-                # the same side after the copy-on-load redirect (else &tab=b silently
-                # reverts to General on every gallery load).
-                if tab_arg in TABS:
-                    return redirect(url_for("index", chip=chip_id, tab=tab_arg))
-                return redirect(url_for("index", chip=chip_id))
+                return redirect_to_chip(chip_id)
         else:
             chip_id = store.create_draft(document.new_doc())
             # Redirect to the new draft's own URL instead of rendering it directly here —
             # otherwise the browser's address bar stays at bare "/" forever, and every
             # subsequent refresh re-enters this branch and manufactures ANOTHER new draft,
             # silently orphaning whatever was on screen (confirmed live: reloading "/"
-            # twice created two different chip ids). Mirrors the load-copy redirect a few
-            # lines above for the same reason: index() already owns "resolve a request into
-            # a URL that names one specific chip."
-            if tab_arg in TABS:
-                return redirect(url_for("index", chip=chip_id, tab=tab_arg))
-            return redirect(url_for("index", chip=chip_id))
+            # twice created two different chip ids). Same reasoning as the load-copy
+            # redirect above: index() owns "resolve a request into a URL that names one
+            # specific chip."
+            return redirect_to_chip(chip_id)
         return full_page(chip_id, doc, face=face, active_tab=active_tab)
 
     @app.get("/chip/<int:chip_id>/tab/<name>")

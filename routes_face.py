@@ -8,6 +8,7 @@ from flask import Response, abort, render_template, request
 
 import document
 import inputs
+import regions
 from inputs import InputError
 
 FACES = ("a", "b")
@@ -106,6 +107,12 @@ def register(app, store, *, oob_canvas):
         if new_type not in FACE_TYPES:
             return render_error_side(chip_id, doc, f, f"unknown input type {new_type!r}")
         face = doc["faces"][f]
+        if new_type == face["type"]:
+            # same type: nothing to switch — must NOT fall through to the reset below,
+            # which would silently wipe applied content/colors. confirm.js also no-ops
+            # this click client-side, but the route is the real gate (direct POSTs,
+            # JS unavailable).
+            return render_side(chip_id, doc, f)
         face["type"] = new_type
         face["content"] = {}  # switching type resets content + colors
         face["colors"] = {}
@@ -231,7 +238,14 @@ def register(app, store, *, oob_canvas):
             html = render_transform_inputs(chip_id, doc, f, error="invalid transform values")
             return html, 422
 
-        doc["faces"][f]["transform"] = document.clamp_transform(x, y, scale)
+        t = document.clamp_transform(x, y, scale)
+        # Enforce the per-content scale ceiling server-side too: the HTML max= attribute
+        # and canvas.js's wheel clamp mirror this same number, but a typed number-input
+        # value or a direct POST bypasses both — clamp_transform's flat SCALE_MAX alone
+        # would let content scale past the content-area edge. Memoized, so this is a
+        # dict hit on the hot drag path.
+        t["scale"] = min(t["scale"], regions.max_content_scale(doc, f, store))
+        doc["faces"][f]["transform"] = t
         store.update_doc(chip_id, doc)
 
         html = render_transform_inputs(chip_id, doc, f)

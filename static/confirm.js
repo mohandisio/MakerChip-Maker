@@ -39,13 +39,13 @@
     document.body.appendChild(overlay);
   }
 
-  // Risky iff: clicked button is inside a .type-selector, isn't already the active type,
-  // and that face already has applied content (data-has-content — server-rendered from
-  // face.content, so it always reflects the real doc, never client guesswork).
+  // Risky iff: clicked button is inside a .type-selector and that face already has
+  // applied content (data-has-content — server-rendered from face.content, so it always
+  // reflects the real doc, never client guesswork). The already-active case never
+  // reaches this: the htmx:confirm listener below swallows it first.
   function isRiskyTypeSwitch(elt) {
     const wrapper = elt.closest && elt.closest(".type-selector");
     if (!wrapper) return false;
-    if (elt.classList.contains("active")) return false;
     return wrapper.dataset.hasContent === "true";
   }
 
@@ -54,8 +54,8 @@
     const typeWrapper = elt.closest && elt.closest(".type-selector");
     if (typeWrapper && elt.classList.contains("active")) {
       // already this type: nothing to switch, nothing to lose -- true no-op, not just a
-      // skipped confirm. Without this, clicking the active type button still re-POSTs
-      // /type, which unconditionally wipes content/colors even for a same-type switch.
+      // skipped confirm (the /type route is also idempotent for same-type POSTs; this
+      // just saves the pointless round trip).
       evt.preventDefault();
       return;
     }
