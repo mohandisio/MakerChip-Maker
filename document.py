@@ -12,12 +12,41 @@ import hashlib
 import json
 
 VERSION = 1
-DEFAULT_PALETTE = ["#000000", "#FFFFFF", "#FFD700", "#808080"]
+DEFAULT_PALETTE = ["#FFFFFF", "#000000", "#808080", "#FFEB3B"]
 # Default 4 slots = one AMS unit; cap raised to 8 (Stage 5) = two AMS units. No index-mapping
 # constraint here — Bambu color-matches parts to the nearest loaded AMS filament rather than
 # mapping by slot index (CLAUDE.md "slot-order gotcha"), so 5-8 slots print fine as long as
 # each part's displaycolor is close to the filament the user actually loads.
 PALETTE_MIN, PALETTE_MAX = 4, 8
+
+# Preset filament colors (Stage 5 ui-fixes): basic named colors the palette editor offers
+# as one-click swatches; anything else is "custom" via the native color picker. Display
+# convenience only — the doc schema stays a bare hex list, names are derived by lookup.
+# Every DEFAULT_PALETTE entry must have a name here so a fresh doc never shows raw hex.
+PRESET_COLORS = (
+    ("Black", "#000000"),
+    ("White", "#FFFFFF"),
+    ("Gray", "#808080"),
+    ("Red", "#D32F2F"),
+    ("Orange", "#F57C00"),
+    ("Yellow", "#FFEB3B"),
+    ("Gold", "#FFD700"),
+    ("Green", "#2E7D32"),
+    ("Blue", "#1565C0"),
+    ("Purple", "#7B1FA2"),
+    ("Pink", "#EC407A"),
+    ("Brown", "#6D4C41"),
+)
+
+
+def color_name(hex_color):
+    """Preset name for a hex color, or None if it isn't a preset (template shows hex)."""
+    h = (hex_color or "").upper()
+    for name, preset_hex in PRESET_COLORS:
+        if preset_hex.upper() == h:
+            return name
+    return None
+
 
 FACE_MIN, FACE_MAX, MIDDLE_MIN, THICK = 0.4, 1.0, 0.6, 3.0
 
@@ -74,14 +103,16 @@ def new_doc():
         "version": VERSION,
         "name": "my chip",
         "palette": list(DEFAULT_PALETTE),
-        "base_slot": 3,
+        "base_slot": 2,
         "border": {
-            "slot": 0,
-            "thickness_mm": 0.0,
-            "decoration": {"style": "solid", "count": 12, "accent_slot": 1},
+            "slot": 1,
+            "thickness_mm": 3.0,
+            # accent_slot 3 (yellow in the default palette): contrasts the slot-1 black
+            # border, so picking any decoration style is immediately visible.
+            "decoration": {"style": "solid", "count": 12, "accent_slot": 3},
         },
         "outline": {"shape": "circle", "teeth": 16, "depth_mm": 1.5, "profile": "trapezoid"},
-        "heights": {"a": 0.6, "b": 0.6},
+        "heights": {"a": 0.8, "b": 0.8},
         "faces": {"a": _default_face(), "b": _default_face()},
     }
 
@@ -194,6 +225,9 @@ def remove_slot(doc, index):
 
     new["base_slot"] = remap(new["base_slot"], "base_slot")
     new["border"]["slot"] = remap(new["border"]["slot"], "border.slot")
+    new["border"]["decoration"]["accent_slot"] = remap(
+        new["border"]["decoration"]["accent_slot"], "border.decoration.accent_slot"
+    )
     for f in ("a", "b"):
         colors = new["faces"][f]["colors"]
         for region, slot in list(colors.items()):

@@ -1,0 +1,9 @@
+{# Topbar chip name: a borderless input styled as static text (app.css) — click to edit,
+   Enter/blur posts to /chip/<id>/name which persists to the draft doc and re-renders this
+   partial. Rendered with oob=true when appended to another response (the /general route's
+   name sync). The topbar Save button hx-includes this input so a click-Save-while-editing
+   never races the blur-triggered post. #}
+<input id="chip-name" name="name" type="text" value="{{ doc.name }}"
+       maxlength="100" title="Click to edit chip name" autocomplete="off"
+       hx-post="/chip/{{ chip_id }}/name" hx-trigger="change, keyup[key=='Enter']"
+       hx-swap="outerHTML" {% if oob %}hx-swap-oob="true"{% endif %} />

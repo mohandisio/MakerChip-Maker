@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from shapely.geometry import Point
+from shapely.geometry import Point, box
 
 sys.path.insert(0, str(Path(__file__).parent.parent))  # project root, pre-package layout
 
@@ -82,6 +82,7 @@ def test_transform_change_busts_cache(monkeypatch):
 
 def test_cache_isolated_from_caller_mutation():
     d = document.new_doc()
+    d["border"]["thickness_mm"] = 0.0  # isolate from the new default border
     d["faces"]["a"]["type"] = "qr"
     d["faces"]["a"]["content"] = {"url": "https://example.com"}
 
@@ -119,6 +120,7 @@ def test_border_present_both_faces_and_shrinks_content():
 
 def test_no_border_when_zero():
     d = document.new_doc()
+    d["border"]["thickness_mm"] = 0.0
     regs, _ = regions.face_regions(d, "a")
     assert "border" not in [r.name for r in regs]
 
@@ -365,7 +367,7 @@ def test_gear_polygon_mirror_symmetric(teeth):
 def test_gear_without_border_falls_back_to_circle_with_warning():
     d = document.new_doc()
     d["outline"] = {"shape": "gear", "teeth": 16, "depth_mm": 1.5}
-    # thickness_mm defaults to 0.0 -> no border ring exists for the gear to carve into
+    d["border"]["thickness_mm"] = 0.0  # explicit: no border ring exists for the gear to carve into
     regs, warnings = regions.face_regions(d, "a")
     assert "border" not in [r.name for r in regs]
     assert any("gear edge needs a border" in w for w in warnings)
@@ -429,12 +431,14 @@ def test_outline_shape_change_busts_cache():
 
 def test_type_none_is_bg_only():
     d = document.new_doc()  # default type == "none"
+    d["border"]["thickness_mm"] = 0.0
     regs, _ = regions.face_regions(d, "a")
     assert [r.name for r in regs] == ["bg"]
 
 
 def test_qr_face_has_fg_and_bg():
     d = document.new_doc()
+    d["border"]["thickness_mm"] = 0.0
     d["faces"]["a"]["type"] = "qr"
     d["faces"]["a"]["content"] = {"url": "https://example.com"}
     regs, _ = regions.face_regions(d, "a")
@@ -483,6 +487,7 @@ def test_qr_normal_url_no_hole_ceiling_warning():
 
 def test_empty_content_treated_as_none():
     d = document.new_doc()
+    d["border"]["thickness_mm"] = 0.0
     d["faces"]["a"]["type"] = "qr"
     d["faces"]["a"]["content"] = {}  # missing url -> treat as none
     regs, _ = regions.face_regions(d, "a")
@@ -870,3 +875,48 @@ def test_decorated_border_regions_exist_on_scallop_outline():
     assert not warnings
     assert "border" in names and not names["border"].is_empty
     assert "border_accent" in names and not names["border_accent"].is_empty
+
+
+# ---------- max_content_scale ----------
+
+
+def test_max_content_scale_blank_face_returns_global_max():
+    d = document.new_doc()
+    assert regions.max_content_scale(d, "a") == document.SCALE_MAX
+
+
+def test_max_content_scale_shrinks_as_content_grows():
+    d = document.new_doc()
+    d["faces"]["a"]["type"] = "text"
+    d["faces"]["a"]["content"] = {"text": "M", "font": "DejaVu Sans", "size": 8}
+    regions.clear_cache()
+    small_ms = regions.max_content_scale(d, "a")
+
+    d["faces"]["a"]["content"] = {"text": "M", "font": "DejaVu Sans", "size": 28}
+    regions.clear_cache()
+    large_ms = regions.max_content_scale(d, "a")
+
+    assert 0.1 <= large_ms < small_ms <= document.SCALE_MAX
+
+
+def test_max_content_scale_exact_math(monkeypatch):
+    d = document.new_doc()
+    d["border"]["thickness_mm"] = 0.0  # content_area radius == R_DISC (20mm)
+    d["faces"]["a"]["type"] = "qr"
+    d["faces"]["a"]["content"] = {"url": "https://example.com"}
+
+    # local bbox corners at (+-8, +-6) -> farthest-corner radius = hypot(8, 6) = 10
+    fake_local = box(-8, -6, 8, 6)
+    # max_content_scale reads raw local content via _content_local_cached (NOT
+    # face_regions) so it never busts on a transform change — monkeypatch the raw
+    # _content_local it wraps, shaped like the real thing: ([(name, geom)], meta).
+    monkeypatch.setattr(
+        regions, "_content_local", lambda doc, face, store: ([("fg", fake_local)], {})
+    )
+    regions.clear_cache()
+
+    ms = regions.max_content_scale(d, "a")
+    # (content radius 20 - 0.05 tangency margin) / local_radius 10 = 1.995, floored to
+    # 2dp -> 1.99 (floor, not round: the display value must never round back up past
+    # the true tangency; see _SCALE_CEILING_MARGIN)
+    assert ms == pytest.approx(1.99)

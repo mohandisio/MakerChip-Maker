@@ -21,9 +21,21 @@ Invariants (tested): (a) preview drag math == bake math (same transform numbers)
 (b) no double-transform (SVG built from local, not geom), (c) bg/border computed against
 the transformed content.
 
-Cache: module-level insertion-ordered LRU keyed by document.geometry_key(doc, face)
-(colors excluded) -> recolor is a cache HIT and never re-calls inputs.*. Cap 32.
-Not thread-safe; acceptable for a single-user local server.
+Cache: THREE module-level insertion-ordered LRUs, all cap 32, sharing the `_cache_get`/
+`_cache_put` helpers (parameterized on which dict). `_cache` is keyed by
+document.geometry_key(doc, face) (colors excluded) -> recolor is a cache HIT and never
+re-calls inputs.*. `_content_cache` is keyed by JUST (face, type, content) — explicitly
+NOT transform/border/outline, none of which affect raw local content extraction — so
+`max_content_scale` (the dynamic scale-ceiling, Stage 5 ui-fixes) can read local content
+geometry via `_content_local_cached` without going through the transform-keyed `_cache`
+and its full `_compute()` pipeline. This matters because `max_content_scale` is called on
+every `/transform` POST (drag release, wheel-debounce tick — the hottest path in the
+app): routing it through `_cache` would bust that cache on every distinct transform value
+and force a full re-extraction (QR/text/image) on every drag tick. `_max_scale_cache`
+memoizes the final ceiling number itself, keyed on (content, border thickness) — one
+request commonly computes it twice (canvas_context + transform_inputs' jinja global).
+`clear_cache()` clears all three. Not thread-safe; acceptable for a single-user local
+server.
 """
 
 import math
@@ -44,24 +56,36 @@ Region = namedtuple("Region", ["name", "geom", "local"])
 _MIN_CONTENT_R = 2.0  # smallest sensible content radius; border can't eat past this
 _CACHE_CAP = 32
 _cache = OrderedDict()  # geometry_key -> (regions, warnings)
+_CONTENT_CACHE_CAP = 32
+_content_cache = OrderedDict()  # (face, type, content items) -> ([(name, geom)], meta)
+_MAX_SCALE_CACHE_CAP = 32
+_max_scale_cache = OrderedDict()  # (content key, border thickness) -> float ceiling
+# keep content strictly inside the content circle at the scale ceiling — exact tangency
+# is a degenerate contact that bakes non-watertight (see _max_content_scale_uncached)
+_SCALE_CEILING_MARGIN = 0.05
 
 
 def clear_cache():
+    """Clear all module caches (see module docstring): the full per-face geometry
+    cache (`_cache`), the raw local-content cache (`_content_cache`), and the scale-
+    ceiling cache (`_max_scale_cache`)."""
     _cache.clear()
+    _content_cache.clear()
+    _max_scale_cache.clear()
 
 
-def _cache_get(key):
-    if key in _cache:
-        _cache.move_to_end(key)  # mark most-recently-used
-        return _cache[key]
+def _cache_get(cache, key):
+    if key in cache:
+        cache.move_to_end(key)  # mark most-recently-used
+        return cache[key]
     return None
 
 
-def _cache_put(key, value):
-    _cache[key] = value
-    _cache.move_to_end(key)
-    while len(_cache) > _CACHE_CAP:
-        _cache.popitem(last=False)  # evict oldest
+def _cache_put(cache, key, value, cap):
+    cache[key] = value
+    cache.move_to_end(key)
+    while len(cache) > cap:
+        cache.popitem(last=False)  # evict oldest
 
 
 def _content_local(doc, face, store):
@@ -105,6 +129,27 @@ def _content_local(doc, face, store):
             pairs, _suggestions = inputs.image_regions(data, n_colors=content.get("n_colors", 4))
         return pairs, {}
     raise inputs.InputError(f"unknown face type {ftype!r}")
+
+
+def _content_key(doc, face):
+    """Cache key for `_content_local_cached`: JUST (face, type, content) — deliberately
+    excludes transform/border/outline/colors, none of which affect raw local content
+    extraction (see module docstring)."""
+    f = doc["faces"][face]
+    content = f.get("content") or {}
+    return (face, f["type"], tuple(sorted(content.items())))
+
+
+def _content_local_cached(doc, face, store):
+    """`_content_local`, cached on `_content_key` (not geometry_key) so callers that only
+    need raw local content geometry — currently just `max_content_scale` — never bust on a
+    transform/border/outline change and never trigger `_compute`'s full pipeline."""
+    key = _content_key(doc, face)
+    hit = _cache_get(_content_cache, key)
+    if hit is None:
+        hit = _content_local(doc, face, store)
+        _cache_put(_content_cache, key, hit, _CONTENT_CACHE_CAP)
+    return hit
 
 
 def _polys_only(geom):
@@ -639,6 +684,14 @@ def _apply_transform(geom, transform):
     return translate(scale(geom, s, s, origin=(0, 0)), x, y)
 
 
+def content_radius(doc):
+    """Content-area radius in mm (R_DISC minus the cap-repaired border thickness) — the
+    cheap arithmetic-only companion to `_content_area_and_thickness` for callers that
+    need the number, not the 512-vertex circle polygon (SVG clip circle, scale ceiling)."""
+    thickness = min(doc["border"]["thickness_mm"], R_DISC - _MIN_CONTENT_R)
+    return R_DISC - thickness
+
+
 def _content_area_and_thickness(doc):
     """(content_area, thickness, warnings): the disc-minus-border content circle and the
     (cap-repaired) thickness that produced it. Single source for this radius — shared by
@@ -666,7 +719,81 @@ def content_area_for_doc(doc):
     return content_area
 
 
-def border_geoms(doc):
+def max_content_scale(doc, face, store=None):
+    """Scale ceiling for `face`, semantics per content type (Stage 5 triage decision):
+
+    - "logo": document.SCALE_MAX — images may zoom-crop freely; whatever extends past
+      the content area is clipped (preview clips via canvas.html's clipPath, bake clips
+      via the content-area intersection). The old no-clip bound capped every PNG at
+      ~0.63 on a default chip because the fixed 38mm fit box's bbox CORNER (radius
+      ~26.9mm, background region included) governed — far stricter than any user
+      expects of an image.
+    - "qr" / "text": no-clip bound — the largest scale at which the content's bounding
+      radius (bbox-corner distance from its local origin, ignoring the current X/Y
+      offset — coupling to live position would make the ceiling change as you drag)
+      still fits inside the content area. The bbox corner is a conservative upper bound
+      on the true farthest point (max of a convex function over a box is at a vertex):
+      never unsafe, and for QR "never clip" is load-bearing — clipped finder patterns
+      break scanning.
+
+    Result is clamped into [SCALE_MIN, SCALE_MAX] (a hand-edited near-18mm border could
+    otherwise push the ratio below SCALE_MIN and store an out-of-invariant scale).
+    Falls back to document.SCALE_MAX for an empty/degenerate face.
+
+    Reads raw LOCAL content geometry via `_content_local_cached` (NOT `face_regions`):
+    this function only ever needs the untransformed, unclipped content bbox, so routing it
+    through `face_regions`'s geometry_key-keyed cache would bust on every distinct
+    transform value and force a full `_compute()` (QR/text/image re-extraction) on every
+    /transform POST — the highest-frequency interaction in the app (drag release,
+    wheel-debounce tick). Auto-repair-and-warn policy (see validate.py/effective_outline):
+    a raw-extraction failure (e.g. logo face with no store, blank text) falls back to
+    document.SCALE_MAX rather than raising, matching every other best-effort helper in
+    this module.
+
+    The final ceiling is itself memoized (`_max_scale_cache`, keyed on content + border
+    thickness — the only inputs the number depends on): one request commonly computes it
+    twice (canvas_context AND transform_inputs.html's jinja global)."""
+    if doc["faces"][face]["type"] == "logo":
+        return document.SCALE_MAX  # free zoom-crop; clipping is the feature
+    key = (_content_key(doc, face), doc["border"]["thickness_mm"])
+    hit = _cache_get(_max_scale_cache, key)
+    if hit is not None:
+        return hit
+    ceiling = _max_content_scale_uncached(doc, face, store)
+    _cache_put(_max_scale_cache, key, ceiling, _MAX_SCALE_CACHE_CAP)
+    return ceiling
+
+
+def _max_content_scale_uncached(doc, face, store):
+    try:
+        raw, _meta = _content_local_cached(doc, face, store)
+    except inputs.InputError:
+        return document.SCALE_MAX
+    local_geoms = [geom for _name, geom in raw if not geom.is_empty]
+    if not local_geoms:
+        return document.SCALE_MAX
+    union = unary_union(local_geoms) if len(local_geoms) > 1 else local_geoms[0]
+    minx, miny, maxx, maxy = union.bounds
+    local_radius = max(
+        math.hypot(minx, miny),
+        math.hypot(minx, maxy),
+        math.hypot(maxx, miny),
+        math.hypot(maxx, maxy),
+    )
+    if local_radius <= 0:
+        return document.SCALE_MAX
+    # Back the ceiling off the exact-tangency point: content whose bbox corner lands
+    # EXACTLY on the content-area circle is a degenerate single-point contact that bakes
+    # non-watertight after the 3MF float32 round-trip (same class as _GEAR_VALLEY_MARGIN
+    # and _PINSTRIPE_MARGIN — reproduced: a QR clamped to its unmargined ceiling failed
+    # "A_slot0 region not watertight"). Floor-round to 2dp so the display value can never
+    # round back UP past the true tangency either (round() did: 0.8586 -> 0.86).
+    ratio = (content_radius(doc) - _SCALE_CEILING_MARGIN) / local_radius
+    floored = math.floor(ratio * 100) / 100
+    return max(document.SCALE_MIN, min(document.SCALE_MAX, floored))
+
+
+def border_geoms(doc, _area_thickness=None):
     """([(name, geom)], warnings): the chip-level border ring, UNMIRRORED and independent
     of face — border was always "same annulus both faces" even before Stage 5 batch 8 (see
     the per-face docstring this replaces, below). `name` is "border" and, for non-"solid"
@@ -682,8 +809,14 @@ def border_geoms(doc):
     (same shapely object flows through); DECORATED borders pass through _decorate_annulus's
     simplify/snap/close pipeline, so their inner boundary matches the content circle only
     to sub-micron tolerance (measured ~5.5um worst case) — invisible at print scale and
-    watertight per part, but not bit-identical. Don't rely on literal equality."""
-    content_area, thickness, warnings = _content_area_and_thickness(doc)
+    watertight per part, but not bit-identical. Don't rely on literal equality.
+
+    `_area_thickness`: optional precomputed (content_area, thickness, warnings) triple —
+    `_compute` passes its own (with warnings already collected, so an empty list) to avoid
+    building the 512-vertex content circle twice per cache miss AND double-reporting the
+    thickness-cap warning. Standalone callers (bake.py) omit it, unchanged behavior."""
+    content_area, thickness, warnings = _area_thickness or _content_area_and_thickness(doc)
+    warnings = list(warnings)  # never mutate a caller-owned list via the += below
     outline_cfg, outline_warnings = effective_outline(doc)
     warnings += outline_warnings
     if thickness <= 0:
@@ -711,7 +844,7 @@ def _compute(doc, face, store):
     f = doc["faces"][face]
     transform = f["transform"]
 
-    content_area, _thickness, cap_warnings = _content_area_and_thickness(doc)
+    content_area, thickness, cap_warnings = _content_area_and_thickness(doc)
     warnings += cap_warnings
 
     raw, meta = _content_local(doc, face, store)
@@ -759,7 +892,8 @@ def _compute(doc, face, store):
     # border/border_accent: same annulus both faces, built by the one shared construction
     # path (border_geoms above) so canvas preview and bake.py's physical parts never
     # diverge (Stage 5 batch 8).
-    border_list, border_warnings = border_geoms(doc)
+    # pass the already-built content circle (cap warnings collected above -> empty list)
+    border_list, border_warnings = border_geoms(doc, (content_area, thickness, []))
     warnings += border_warnings
     for name, geom in border_list:
         regions.append(Region(name=name, geom=geom, local=geom))
@@ -775,10 +909,10 @@ def face_regions(doc, face, store=None):
     """
     doc = document.normalize(doc)
     key = document.geometry_key(doc, face)
-    hit = _cache_get(key)
+    hit = _cache_get(_cache, key)
     if hit is None:
         hit = _compute(doc, face, store)
-        _cache_put(key, hit)
+        _cache_put(_cache, key, hit, _CACHE_CAP)
     regions, warnings = hit
     # shallow copies: callers mutating the returned lists must not corrupt the cache
     return list(regions), list(warnings)

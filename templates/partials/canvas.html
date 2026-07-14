@@ -16,8 +16,16 @@
   {% endif %}
   <svg id="canvas" viewBox="{{ ctx.view_box }}" data-face="{{ ctx.face }}"
        data-transform-url="{{ url_for('face_transform', chip_id=chip_id, f=ctx.face) }}"
+       data-max-scale="{{ ctx.max_scale }}"
        xmlns="http://www.w3.org/2000/svg" style="touch-action: none;">
-    <g transform="scale(1,-1)">
+    <g id="canvas-flip" transform="scale(1,-1)">
+      {# content clip (Stage 5 triage): logo faces zoom-crop freely, so the preview must
+         clip content at the content-area edge exactly like the bake does. The clip sits
+         on a STATIC wrapper around #content, not on #content itself — a clip-path on the
+         transformed group would travel with the content instead of staying disc-centered. #}
+      <defs>
+        <clipPath id="content-clip"><circle cx="0" cy="0" r="{{ ctx.content_r }}" /></clipPath>
+      </defs>
       {% if ctx.outline_shape == "circle" %}
       <circle cx="0" cy="0" r="20" class="disc-outline" />
       {% else %}
@@ -26,12 +34,14 @@
       {% for r in ctx.regions if not r.in_content_group %}
       <path fill-rule="evenodd" d="{{ r.d }}" fill="{{ r.fill }}" data-region="{{ r.name }}" />
       {% endfor %}
-      <g id="content"
-         data-x="{{ ctx.transform.x }}" data-y="{{ ctx.transform.y }}" data-scale="{{ ctx.transform.scale }}"
-         transform="translate({{ ctx.transform.x }},{{ -ctx.transform.y }}) scale({{ ctx.transform.scale }})">
-        {% for r in ctx.regions if r.in_content_group %}
-        <path fill-rule="evenodd" d="{{ r.d }}" fill="{{ r.fill }}" data-region="{{ r.name }}" />
-        {% endfor %}
+      <g clip-path="url(#content-clip)">
+        <g id="content"
+           data-x="{{ ctx.transform.x }}" data-y="{{ ctx.transform.y }}" data-scale="{{ ctx.transform.scale }}"
+           transform="translate({{ ctx.transform.x }},{{ ctx.transform.y }}) scale({{ ctx.transform.scale }})">
+          {% for r in ctx.regions if r.in_content_group %}
+          <path fill-rule="evenodd" d="{{ r.d }}" fill="{{ r.fill }}" data-region="{{ r.name }}" />
+          {% endfor %}
+        </g>
       </g>
     </g>
   </svg>

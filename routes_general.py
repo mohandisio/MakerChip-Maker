@@ -9,6 +9,7 @@ import re
 from flask import abort, render_template, request
 
 import document
+import regions
 
 FACES = ("a", "b")
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -43,6 +44,18 @@ def register(app, store, *, oob_canvas):
     def active_face_of():
         face = request.form.get("face", "a")
         return face if face in FACES else "a"
+
+    @app.post("/chip/<int:chip_id>/name")
+    def chip_name(chip_id):
+        """Topbar click-to-edit name. Empty/whitespace input silently reverts to the
+        stored name (no room for an error partial in the topbar); persists via
+        store.update_doc which also syncs the chips.name column."""
+        doc = load(chip_id)
+        name = (request.form.get("name") or "").strip()
+        if name and name != doc["name"]:
+            doc["name"] = name[:NAME_MAX_LEN]
+            store.update_doc(chip_id, doc)
+        return render_template("partials/chip_name.html", chip_id=chip_id, doc=doc)
 
     @app.post("/chip/<int:chip_id>/general")
     def general(chip_id):
@@ -103,6 +116,15 @@ def register(app, store, *, oob_canvas):
                 "thickness_mm": thickness,
                 "decoration": {"style": style, "count": count, "accent_slot": accent_slot},
             }
+            # A thicker border shrinks the content area and can drop a face's no-clip
+            # scale ceiling below its stored scale — re-clamp both faces (same
+            # auto-repair rule as routes_face's fit_scale_to_ceiling; no-op for logo
+            # faces and whenever the ceiling still clears the stored scale).
+            for face_letter in FACES:
+                t = doc["faces"][face_letter]["transform"]
+                ceiling = regions.max_content_scale(doc, face_letter, store)
+                if t["scale"] > ceiling:
+                    t["scale"] = ceiling
             # accent_slot alone is color-only (geometry_key excludes it — see document.py),
             # but the border/border_accent regions are real canvas content either way, so
             # this whole block always OOBs the canvas (cheap: cache HIT when only the
@@ -166,7 +188,9 @@ def register(app, store, *, oob_canvas):
             )
 
         html = render_general(chip_id, doc)
-        html += f'<span id="chip-name" hx-swap-oob="true">{doc["name"]}</span>'
+        # OOB-sync the topbar name input (it's the only name editor now, but /general
+        # still accepts a name field for API/test compat — keep the two in step).
+        html += render_template("partials/chip_name.html", chip_id=chip_id, doc=doc, oob=True)
         if touches_geometry:
             html += oob_canvas(chip_id, doc, active_face_of())
         return html

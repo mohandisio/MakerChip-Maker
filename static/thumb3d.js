@@ -18,6 +18,10 @@
 
 import * as THREE from "three";
 
+// corner-thumbnail size in px (both CSS #thumb3d and the two attach() call sites below
+// must agree — this is the one place that says "168").
+const THUMB_SIZE = 168;
+
 const state = {
   renderer: null,
   scene: null,
@@ -195,7 +199,7 @@ function closeOverlay() {
   const overlay = document.getElementById("thumb3d-overlay");
   if (!overlay) return;
   const thumb = document.getElementById("thumb3d");
-  if (thumb) attach(thumb, 120);
+  if (thumb) attach(thumb, THUMB_SIZE);
   // clear bindOrbit's inline grab cursor so the thumbnail's CSS `pointer` wins again
   if (state.renderer) state.renderer.domElement.style.cursor = "";
   overlay.remove();
@@ -237,7 +241,7 @@ function initThumb(div) {
   }
   div.dataset.thumb3dBound = "1";
   div.addEventListener("click", openOverlay);
-  attach(div, 120);
+  attach(div, THUMB_SIZE);
   if (!state.raf) animate();
   const canvas = document.getElementById("canvas");
   setFace(canvas ? canvas.dataset.face : "a");

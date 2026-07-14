@@ -2,45 +2,68 @@
    base_slot. Each control group posts only its own fields to the route(s) below — the
    /general route only touches keys present in the submitted form, so e.g. editing heights
    never clobbers name/border and vice versa. #}
+
+{% from "partials/_dropdown.html" import dropdown, color_dropdown %}
 <article class="tab-general">
   <header>General</header>
 
   {% if error %}<mark class="error">{{ error }}</mark>{% endif %}
   {% for w in warnings %}<mark class="warning">{{ w }}</mark>{% endfor %}
 
-  <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
-        hx-target="#sidebar-content" hx-include="#palette-face">
-    <label>Chip name
-      <input type="text" name="name" value="{{ doc.name }}" maxlength="100" />
-    </label>
-  </form>
-
-  <fieldset>
-    <legend>Filament palette</legend>
-    <div class="palette-editor">
+  {# Chip name lives in the topbar (partials/chip_name.html) — click-to-edit, not here. #}
+  {# Palette editor (Stage 5 ui-fixes): vertical rows (swatch + preset name + AMS order),
+     each row a <details> whose menu offers preset swatches + a custom color picker +
+     remove. The legend chevron toggles a compact all-swatches-in-a-row view — client-side
+     only, persisted in localStorage and reapplied after every sidebar swap (canvas.js). #}
+  <fieldset class="palette-fieldset">
+    <legend>Filament palette
+      <span class="palette-meta">{{ doc.palette|length }}/{{ PALETTE_MAX }} &middot; AMS order</span>
+      <button type="button" data-palette-collapse title="Toggle compact view"></button>
+    </legend>
+    <div class="palette-editor" id="palette-editor">
       {% for hex in doc.palette %}
-      <label class="palette-slot">
-        <span>{{ loop.index0 }}</span>
-        <input type="color" value="{{ hex }}" name="slot_{{ loop.index0 }}"
-               hx-post="/chip/{{ chip_id }}/palette" hx-trigger="change"
-               hx-include="#palette-face" hx-target="#sidebar-content"
-               hx-indicator="#sidebar-spinner, #canvas-spinner" />
-        {% if doc.palette|length > PALETTE_MIN %}
-        <button type="button" class="remove-slot"
-                hx-post="/chip/{{ chip_id }}/palette"
-                hx-vals='{"action": "remove", "index": "{{ loop.index0 }}"}'
-                hx-include="#palette-face" hx-target="#sidebar-content"
-                hx-indicator="#sidebar-spinner, #canvas-spinner"
-                title="Remove slot {{ loop.index0 }}">&times;</button>
-        {% endif %}
-      </label>
+      {% set i = loop.index0 %}
+      <details class="palette-slot" name="preset-menu">
+        <summary title="Change color">
+          <span class="slot-swatch" style="background: {{ hex }}"></span>
+          <span class="slot-color-name">{{ color_name(hex) or hex }}</span>
+          <span class="slot-ams">AMS {{ loop.index }}</span>
+        </summary>
+        <div class="preset-menu">
+          <div class="preset-grid">
+            {% for pname, phex in PRESET_COLORS %}
+            <button type="button"
+                    class="preset-swatch{{ ' selected' if phex|lower == hex|lower }}"
+                    style="background: {{ phex }}" title="{{ pname }}"
+                    hx-post="/chip/{{ chip_id }}/palette"
+                    hx-vals='{"slot_{{ i }}": "{{ phex }}"}'
+                    hx-include="#palette-face" hx-target="#sidebar-content"
+                    hx-indicator="#sidebar-spinner, #canvas-spinner"></button>
+            {% endfor %}
+            <label class="preset-custom" title="Custom color&hellip;">
+              <input type="color" value="{{ hex }}" name="slot_{{ i }}"
+                     hx-post="/chip/{{ chip_id }}/palette" hx-trigger="change"
+                     hx-include="#palette-face" hx-target="#sidebar-content"
+                     hx-indicator="#sidebar-spinner, #canvas-spinner" />
+            </label>
+          </div>
+          {% if doc.palette|length > PALETTE_MIN %}
+          <button type="button" class="remove-slot"
+                  hx-post="/chip/{{ chip_id }}/palette"
+                  hx-vals='{"action": "remove", "index": "{{ i }}"}'
+                  hx-include="#palette-face" hx-target="#sidebar-content"
+                  hx-indicator="#sidebar-spinner, #canvas-spinner"
+                  title="Remove slot {{ i }}">Remove slot</button>
+          {% endif %}
+        </div>
+      </details>
       {% endfor %}
       {% if doc.palette|length < PALETTE_MAX %}
       <button type="button" class="add-slot"
               hx-post="/chip/{{ chip_id }}/palette"
               hx-vals='{"action": "add"}'
               hx-include="#palette-face" hx-target="#sidebar-content"
-              hx-indicator="#sidebar-spinner, #canvas-spinner">+ Add color</button>
+              hx-indicator="#sidebar-spinner, #canvas-spinner">+ Add filament slot</button>
       {% endif %}
     </div>
   </fieldset>
@@ -61,38 +84,24 @@
                  value="{{ doc.border.thickness_mm }}" data-pair="border-thickness" />
         </span>
       </label>
-      <label>Color
-        <select name="border_slot">
-          {% for hex in doc.palette %}
-          <option value="{{ loop.index0 }}" {{ 'selected' if loop.index0 == doc.border.slot }}>
-            slot {{ loop.index0 }} ({{ hex }})
-          </option>
-          {% endfor %}
-        </select>
-      </label>
-      <label>Decoration
-        <select name="decoration_style">
-          {% for style in DECORATION_STYLES %}
-          <option value="{{ style }}" {{ 'selected' if style == doc.border.decoration.style }}>
-            {{ style }}
-          </option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="stack-field dd-field">
+        <span class="field-label">Border color</span>
+        {{ color_dropdown("border_slot", doc.border.slot, doc.palette) }}
+      </div>
+      {# Decoration + its color stack vertically (.stack-field = full row each) so the
+         color reads as belonging to the decoration, not the border. #}
+      <div class="stack-field dd-field">
+        <span class="field-label">Decoration</span>
+        {{ dropdown("decoration_style", doc.border.decoration.style, DECORATION_STYLES) }}
+      </div>
       {% if doc.border.decoration.style != "solid" %}
+      <div class="stack-field dd-field">
+        <span class="field-label">Decoration color</span>
+        {{ color_dropdown("accent_slot", doc.border.decoration.accent_slot, doc.palette) }}
+      </div>
       <label>Pattern count
         <input type="number" name="decoration_count" min="4" max="36" step="1"
                value="{{ doc.border.decoration.count }}" />
-      </label>
-      <label>Accent color
-        <select name="accent_slot">
-          {% for hex in doc.palette %}
-          <option value="{{ loop.index0 }}"
-                  {{ 'selected' if loop.index0 == doc.border.decoration.accent_slot }}>
-            slot {{ loop.index0 }} ({{ hex }})
-          </option>
-          {% endfor %}
-        </select>
       </label>
       {% endif %}
     </form>
@@ -103,15 +112,10 @@
     <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
           hx-target="#sidebar-content" hx-include="#palette-face"
           hx-indicator="#sidebar-spinner, #canvas-spinner">
-      <label>Shape
-        <select name="outline_shape">
-          {% for shape in OUTLINE_SHAPES %}
-          <option value="{{ shape }}" {{ 'selected' if shape == doc.outline.shape }}>
-            {{ shape }}
-          </option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="stack-field dd-field">
+        <span class="field-label">Shape</span>
+        {{ dropdown("outline_shape", doc.outline.shape, OUTLINE_SHAPES) }}
+      </div>
       {% if doc.outline.shape != "circle" %}
       {% if doc.outline.shape != "crown" %}
       {# polygon's real ceiling is POLYGON_N_MAX (12) — hint it in the input so the
@@ -127,13 +131,10 @@
       </label>
       {% endif %}
       {% if doc.outline.shape == "gear" %}
-      <label>Profile
-        <select name="outline_profile">
-          {% for p in OUTLINE_PROFILES %}
-          <option value="{{ p }}" {{ 'selected' if p == doc.outline.profile }}>{{ p }}</option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="stack-field dd-field">
+        <span class="field-label">Profile</span>
+        {{ dropdown("outline_profile", doc.outline.profile, OUTLINE_PROFILES) }}
+      </div>
       {% endif %}
       {% endif %}
     </form>
@@ -143,15 +144,10 @@
     <legend>Base color</legend>
     <form hx-post="/chip/{{ chip_id }}/general" hx-trigger="change"
           hx-target="#sidebar-content" hx-include="#palette-face">
-      <label>Middle body slot
-        <select name="base_slot">
-          {% for hex in doc.palette %}
-          <option value="{{ loop.index0 }}" {{ 'selected' if loop.index0 == doc.base_slot }}>
-            slot {{ loop.index0 }} ({{ hex }})
-          </option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="stack-field dd-field">
+        <span class="field-label">Middle body slot</span>
+        {{ color_dropdown("base_slot", doc.base_slot, doc.palette) }}
+      </div>
     </form>
   </fieldset>
 

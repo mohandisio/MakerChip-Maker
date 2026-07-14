@@ -34,6 +34,7 @@ def _load_parts(path):
 
 def test_two_face_bake_part_count_and_watertight(tmp_path):
     doc = _doc()
+    doc["border"]["thickness_mm"] = 0.0  # isolate this test from the new default border
     doc["faces"]["a"]["type"] = "qr"
     doc["faces"]["a"]["content"] = {"url": "https://makerworld.com"}
     doc["faces"]["a"]["colors"] = {"fg": 0, "bg": 1}
@@ -55,6 +56,7 @@ def test_two_face_bake_part_count_and_watertight(tmp_path):
 
 def test_both_faces_none_still_bakes(tmp_path):
     doc = _doc()
+    doc["border"]["thickness_mm"] = 0.0  # isolate this test from the new default border
     out = str(tmp_path / "blank.3mf")
     summary = bake.bake_chip(doc, out)
 
@@ -307,7 +309,7 @@ def test_border_part_always_spans_full_height_regardless_of_face_heights(tmp_pat
 
 def test_no_border_part_when_thickness_zero_and_base_spans_full_outline(tmp_path):
     doc = _doc()
-    assert doc["border"]["thickness_mm"] == 0.0  # default
+    doc["border"]["thickness_mm"] = 0.0  # explicit: no longer new_doc()'s default
     out = str(tmp_path / "no_border.3mf")
     summary = bake.bake_chip(doc, out)
     assert "Border" not in summary["parts"]

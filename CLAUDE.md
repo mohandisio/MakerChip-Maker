@@ -272,6 +272,66 @@ flow, defaults), harden edge cases, Bambu+Orca validation pass.
   expanded view should support drag-to-rotate.
 
 **Stage 5 progress:**
+- **Batch 14 DONE — the ui-fixes branch** (merged to main; 342 tests green, up from 322
+  at branch start; ruff clean; every fix live-verified in a real browser): 11 triaged
+  items from the user's second hands-on session + a simplify pass + a full /code-review
+  pass + a scale-ceiling triage. Spec `docs/superpowers/specs/2026-07-11-ui-fixes-batch-
+  design.md`, plan `docs/superpowers/plans/2026-07-11-ui-fixes-batch.md`; executed as 7
+  tasks by parallel sonnet subagents (3 at a time, isolated worktrees, spec review +
+  quality review per task, fix-and-re-review loops on 2 tasks).
+  (1) **Defaults**: palette White/Black/Gray/Yellow (#FFFFFF/#000000/#808080/#FFEB3B),
+  border 3.0mm, heights 0.8/0.8; base_slot→2, border.slot→1, accent_slot→3 moved WITH
+  their colors. **Regression caught only by /code-review, not by task review**: the
+  hardcoded fg/bg defaults in routes_face (`setdefault("fg", 0)/("bg", 1)`, logo bg=1)
+  were never retargeted — fresh QR/text rendered inverted white-on-black; tests asserted
+  slot indices, not colors, so the suite was blind to it. Now fg=1(black)/bg=0(white).
+  Lesson: a palette-order change must be traced to EVERY hardcoded slot index, and
+  color-semantics tests beat slot-index tests.
+  (2) **Refresh data-loss fix**: bare `/` never carried `?chip=<id>`, so every reload
+  minted a new draft and orphaned the visible chip. index() now redirects to the draft's
+  own URL (mirrors the load-copy redirect; shared `redirect_to_chip` closure). Topbar
+  gained a New button (plain `<a href="/">`) gated by the confirm dialog.
+  (3) **Reposition root cause**: #content's transform was `translate(x,-y)` INSIDE the
+  already-y-flipped `<g scale(1,-1)>` — double negation canceled the flip, inverting
+  drag and numeric-Y. One-char fix in canvas.html + canvas.js. Free-drag replaced by a
+  click-to-select axis gizmo (red X / green Y handles, 10mm, axis-locked drags,
+  pointer-captured); wheel-scale and numeric fields unchanged.
+  (4) **Dynamic scale ceiling** (`regions.max_content_scale`): type-aware after triage —
+  qr/text get a no-clip bbox-corner bound; **logo faces scale freely to SCALE_MAX**
+  (zoom-crop is the feature — the no-clip bound capped EVERY png at ~0.63 on a default
+  chip because the fixed 38mm fit box's corner, background region included, governed).
+  Canvas preview now clips #content via a STATIC clipPath wrapper (a clip on the
+  transformed group itself would travel with the content); gizmo appends to #canvas-flip
+  so handles escape the clip. Enforced server-side in /transform, at content creation
+  (`fit_scale_to_ceiling` — a fresh QR was born at 1.0 > ceiling 0.85 and silently baked
+  clipped corners while previewing whole), and on border thickening (routes_general).
+  **NEW WATERTIGHT GOTCHA (same class as gear-valley/pinstripe/sunburst margins)**:
+  clamping scale to the EXACT ceiling puts the content's bbox corner tangent to the
+  content circle — single-point contact, non-watertight after float32 reload (reproduced:
+  "A_slot0 region not watertight" on export). Fix: `_SCALE_CEILING_MARGIN = 0.05` off the
+  content radius + FLOOR-rounding to 2dp (`round()` overshot tangency: 0.8586→0.86).
+  (5) **Perf**: `_content_cache` (face+type+content key) lets max_content_scale skip the
+  transform-keyed geometry cache (was forcing full QR/image re-extraction per drag tick,
+  25-50ms measured); `_max_scale_cache` memoizes the ceiling itself (computed 2×/request);
+  `_compute` threads its content circle into `border_geoms` (was built twice per miss).
+  THREE module LRUs now — all in regions.py's module docstring, `clear_cache()` clears all.
+  (6) **Confirm dialog** (`static/confirm.js`): dark-themed shared modal via htmx:confirm
+  + a click listener for the New link; type-selector lost its None button; switching type
+  on a face with applied content confirms first. `/type` is IDEMPOTENT for same-type
+  POSTs server-side (implementer's live-verify found the client-only guard still let the
+  route's unconditional content wipe through — route is the real gate). `/palette`
+  remove-slot: `remove_slot()` now remaps `accent_slot` like every other slot ref (stale
+  index crashed svgrender's plain-Python `palette[slot]` → unhandled 500; Jinja's own
+  subscripting swallows IndexError, which is why the template never crashed).
+  (7) **Smaller fixes**: palette editing while collapsed (`.preset-menu` was
+  display:none unconditionally; open slot's menu now floats as a popover), canvas label
+  #3a4566→#5c6ea3, 3D thumb 120→168px (THUMB_SIZE const), New-button styling
+  (`.topbar-actions>button` didn't match `a[role=button]`), modal-shell + summary-shell
+  CSS grouped (gallery/confirm, palette-slot/.dd), app.py redirect dedup.
+  **Verification pattern that paid off**: reviewers re-ran everything fresh (one caught
+  the max_content_scale cache-bust with live timings; the /code-review pass, 8 finder
+  angles + verify, caught the inverted defaults + the accent_slot 500 + the born-clipped
+  QR that all 14 per-task reviews had missed).
 - **Batch 13 DONE** (commits `136e35e`..`a68b8f2`, 8 commits; 320 tests green, up from
   303; ruff clean; sweep 480/480 × 4 fresh-process trials — implementer ×3 + reviewer
   ×1; live-verified all 4 styles + double_dots-on-gear export → 5 parts watertight):

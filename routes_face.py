@@ -8,6 +8,7 @@ from flask import Response, abort, render_template, request
 
 import document
 import inputs
+import regions
 from inputs import InputError
 
 FACES = ("a", "b")
@@ -39,9 +40,9 @@ def _seed_logo_colors(pairs, suggestions, palette):
         rgb = suggestions.get(name)
         colors[name] = document.nearest_slot(rgb, palette) if rgb else 0
     # "bg" has no suggested rgb (regions.py computes it as content-area minus content) --
-    # always default it to slot 1 (the default palette's white slot) rather than trying to
-    # infer a "background-ish" color; keeps this simple and matches QR/text's bg=slot 1.
-    colors["bg"] = 1
+    # always default it to slot 0 (the default palette's white slot) rather than trying to
+    # infer a "background-ish" color; keeps this simple and matches QR/text's bg=slot 0.
+    colors["bg"] = 0
     return colors
 
 
@@ -98,6 +99,17 @@ def register(app, store, *, oob_canvas):
             "partials/transform_inputs.html", chip_id=chip_id, doc=doc, f=face, error=error
         )
 
+    def fit_scale_to_ceiling(doc, face):
+        """Clamp the face's stored scale to its no-clip ceiling after content changes.
+        Without this, new content is born clipped: e.g. a fresh QR's fit box exceeds a
+        3mm-bordered content area at the default scale 1.0, so it PREVIEWED whole but
+        BAKED with clipped corners (finder patterns!) unless the user happened to touch
+        the scale control (/transform, the only other place the ceiling is enforced)."""
+        t = doc["faces"][face]["transform"]
+        ceiling = regions.max_content_scale(doc, face, store)
+        if t["scale"] > ceiling:
+            t["scale"] = ceiling
+
     @app.post("/chip/<int:chip_id>/face/<f>/type")
     def face_type(chip_id, f):
         check_face(f)
@@ -106,6 +118,12 @@ def register(app, store, *, oob_canvas):
         if new_type not in FACE_TYPES:
             return render_error_side(chip_id, doc, f, f"unknown input type {new_type!r}")
         face = doc["faces"][f]
+        if new_type == face["type"]:
+            # same type: nothing to switch — must NOT fall through to the reset below,
+            # which would silently wipe applied content/colors. confirm.js also no-ops
+            # this click client-side, but the route is the real gate (direct POSTs,
+            # JS unavailable).
+            return render_side(chip_id, doc, f)
         face["type"] = new_type
         face["content"] = {}  # switching type resets content + colors
         face["colors"] = {}
@@ -124,8 +142,11 @@ def register(app, store, *, oob_canvas):
                 return render_error_side(chip_id, doc, f, "enter a URL or string for the QR code")
             face["content"] = {"url": url}
             face["colors"] = face.get("colors") or {}
-            face["colors"].setdefault("fg", 0)
-            face["colors"].setdefault("bg", 1)
+            # slot 1 = black, slot 0 = white in the default palette (Stage 5 reorder):
+            # dark content on a light field, the expected default for a scannable QR
+            face["colors"].setdefault("fg", 1)
+            face["colors"].setdefault("bg", 0)
+            fit_scale_to_ceiling(doc, f)
             store.update_doc(chip_id, doc)
             return render_side(chip_id, doc, f)  # owns the InputError catch
 
@@ -141,8 +162,10 @@ def register(app, store, *, oob_canvas):
             size = min(max(size, TEXT_SIZE_MIN), TEXT_SIZE_MAX)
             face["content"] = {"text": text, "font": font, "size": size}
             face["colors"] = face.get("colors") or {}
-            face["colors"].setdefault("fg", 0)
-            face["colors"].setdefault("bg", 1)
+            # slot 1 = black, slot 0 = white (same dark-on-light default as QR)
+            face["colors"].setdefault("fg", 1)
+            face["colors"].setdefault("bg", 0)
+            fit_scale_to_ceiling(doc, f)
             store.update_doc(chip_id, doc)
             return render_side(chip_id, doc, f)  # owns the InputError catch (blank text)
 
@@ -231,7 +254,14 @@ def register(app, store, *, oob_canvas):
             html = render_transform_inputs(chip_id, doc, f, error="invalid transform values")
             return html, 422
 
-        doc["faces"][f]["transform"] = document.clamp_transform(x, y, scale)
+        t = document.clamp_transform(x, y, scale)
+        # Enforce the per-content scale ceiling server-side too: the HTML max= attribute
+        # and canvas.js's wheel clamp mirror this same number, but a typed number-input
+        # value or a direct POST bypasses both — clamp_transform's flat SCALE_MAX alone
+        # would let content scale past the content-area edge. Memoized, so this is a
+        # dict hit on the hot drag path.
+        t["scale"] = min(t["scale"], regions.max_content_scale(doc, f, store))
+        doc["faces"][f]["transform"] = t
         store.update_doc(chip_id, doc)
 
         html = render_transform_inputs(chip_id, doc, f)

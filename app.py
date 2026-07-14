@@ -57,6 +57,9 @@ def create_app(db_path="makerchips.db"):
     # literals (Stage 5: palette cap raised 5 -> 8) — same globals-exposure precedent as middle.
     app.jinja_env.globals["PALETTE_MIN"] = document.PALETTE_MIN
     app.jinja_env.globals["PALETTE_MAX"] = document.PALETTE_MAX
+    # preset filament colors + name lookup (Stage 5 ui-fixes palette editor)
+    app.jinja_env.globals["PRESET_COLORS"] = document.PRESET_COLORS
+    app.jinja_env.globals["color_name"] = document.color_name
     # decoration <select> options come from the same whitelist the route validates against
     # (a hardcoded template tuple would silently diverge when a style is added)
     app.jinja_env.globals["DECORATION_STYLES"] = document.DECORATION_STYLES
@@ -64,6 +67,11 @@ def create_app(db_path="makerchips.db"):
     app.jinja_env.globals["OUTLINE_SHAPES"] = document.OUTLINE_SHAPES
     # gear tooth profile <select> options (Stage 5 batch 12) — same whitelist-exposure precedent.
     app.jinja_env.globals["OUTLINE_PROFILES"] = document.OUTLINE_PROFILES
+    # dynamic scale ceiling (Stage 5 ui-fixes): transform_inputs.html calls this directly
+    # since it's sometimes rendered standalone (no fresh canvas_context in scope).
+    app.jinja_env.globals["max_content_scale"] = lambda doc, face: regions.max_content_scale(
+        doc, face, store
+    )
 
     # --- shared helpers ------------------------------------------------------------------
 
@@ -77,7 +85,7 @@ def create_app(db_path="makerchips.db"):
     def canvas_ctx(chip_id, doc, face, oob):
         """Build the canvas partial context + warnings for `face`."""
         regs, warnings = regions.face_regions(doc, face, store)
-        ctx = svgrender.canvas_context(doc, face, regs)
+        ctx = svgrender.canvas_context(doc, face, regs, store)
         return {"chip_id": chip_id, "ctx": ctx, "warnings": warnings, "oob": oob}
 
     def oob_canvas(chip_id, doc, face):
@@ -118,6 +126,14 @@ def create_app(db_path="makerchips.db"):
         active_tab = tab_arg if tab_arg in TABS else "general"
         face = active_tab if active_tab in ("a", "b") else "a"
 
+        def redirect_to_chip(chip_id):
+            # Only a VALID `tab` survives alongside the chip id — no blanket param
+            # passthrough, but a deep-linked tab should keep pointing at the same side
+            # after the redirect (else &tab=b silently reverts to General).
+            if tab_arg in TABS:
+                return redirect(url_for("index", chip=chip_id, tab=tab_arg))
+            return redirect(url_for("index", chip=chip_id))
+
         chip_arg = request.args.get("chip")
         if chip_arg:
             try:
@@ -138,17 +154,17 @@ def create_app(db_path="makerchips.db"):
                 abort(404)
             if not meta["is_draft"]:
                 chip_id = store.create_draft(doc)
-                doc = store.get_chip(chip_id)
-                # Only `tab` survives the redirect alongside the new chip id — still no
-                # blanket param passthrough, but a deep-linked tab should keep pointing at
-                # the same side after the copy-on-load redirect (else &tab=b silently
-                # reverts to General on every gallery load).
-                if tab_arg in TABS:
-                    return redirect(url_for("index", chip=chip_id, tab=tab_arg))
-                return redirect(url_for("index", chip=chip_id))
+                return redirect_to_chip(chip_id)
         else:
             chip_id = store.create_draft(document.new_doc())
-            doc = store.get_chip(chip_id)
+            # Redirect to the new draft's own URL instead of rendering it directly here —
+            # otherwise the browser's address bar stays at bare "/" forever, and every
+            # subsequent refresh re-enters this branch and manufactures ANOTHER new draft,
+            # silently orphaning whatever was on screen (confirmed live: reloading "/"
+            # twice created two different chip ids). Same reasoning as the load-copy
+            # redirect above: index() owns "resolve a request into a URL that names one
+            # specific chip."
+            return redirect_to_chip(chip_id)
         return full_page(chip_id, doc, face=face, active_tab=active_tab)
 
     @app.get("/chip/<int:chip_id>/tab/<name>")
