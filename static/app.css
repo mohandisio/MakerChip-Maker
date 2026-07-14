@@ -481,10 +481,11 @@ main {
     padding: 7px 16px;
 }
 
-/* canvas */
+/* canvas — no max-width of its own: the zoom control (canvas.js) drives size via
+   .canvas-stack's max-width, and a second inner cap here silently froze the disc at
+   520px from ~110% zoom up while the label kept counting (the old pre-zoom layout cap) */
 #canvas-wrap {
     width: 100%;
-    max-width: 520px;
     position: relative;
     /* anchors #canvas-spinner; #thumb3d anchors to <main> instead (below) */
 }
