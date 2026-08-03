@@ -2,7 +2,7 @@
 
 Design multicolor makerchips in the browser and export print-ready `.3mf` files.
 
-![demo](docs/demo.gif)
+![demo](docs/makerchipmaker.gif)
 
 Drop in a logo, a QR code, or text — the app vectorizes it into flat color
 regions, maps each region to a filament slot, and bakes a watertight
